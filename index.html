@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Happy Meadow Playtest</title>
+<title>Wonderquest</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>
 :root{--hud:#fff;--hud-bg:rgba(30,45,70,.55);--page:#cfe6f5;box-sizing:border-box}
@@ -31,7 +31,7 @@ body.land #hud{font-size:11px;max-width:46vw}body.land .tb,body.land #joy{transf
 </head>
 <body>
 <div id="hud">
-<b>🌿 Happy Meadow</b> <span id="fps" style="opacity:.75;font-size:12px"></span><br>
+<b>🌿 Wonderquest</b> <span id="fps" style="opacity:.75;font-size:12px"></span><br>
 <span id="status">Click the page once to focus, then play.</span><br>
 <span id="speed"></span><div id="hudBtns"></div>
 </div>
@@ -43,10 +43,11 @@ body.land #hud{font-size:11px;max-width:46vw}body.land .tb,body.land #joy{transf
   g.globalAlpha=.18;g.fillStyle='#fff';for(let i=0;i<14;i++){g.beginPath();g.roundRect?g.roundRect(i*37%480,(i*71)%300,40,40,12):g.rect(i*37%480,(i*71)%300,40,40);g.fill()}g.globalAlpha=1;g.font='120px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(e,240,140);return{u:cv.toDataURL(),c}});
  const A=[document.getElementById('ls0'),document.getElementById('ls1')],cap=document.getElementById('lcap');let i=0,f=0;
  const show=()=>{const s=slides[i%slides.length];const el=A[f];el.style.backgroundImage='url('+s.u+')';el.style.opacity=1;A[1-f].style.opacity=0;cap.style.opacity=0;setTimeout(()=>{cap.textContent=s.c;cap.style.opacity=1},300);f=1-f;i++};
- if(slides.length){show();setInterval(show,4200)}})()</script>
+ if(slides.length){show();const timer=setInterval(()=>{const load=document.getElementById('load');if(!load||load.style.display==='none'){clearInterval(timer);return}show()},4200)}})()</script>
 <div id="talk" style="position:fixed;left:50%;bottom:calc(140px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;max-width:min(420px,86vw);color:#fff;background:var(--hud-bg);border-radius:16px;padding:10px 14px;font:14px/1.45 system-ui,sans-serif;pointer-events:none"></div>
 <div id="hotbar"></div><div id="craft"></div><div id="brew"></div><div id="vials"></div><div id="bag"></div><div id="log"></div><div id="pop"></div><div id="hp"></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
+<script src="world-slots.js"></script>
 <script>
 (async()=>{
 // ---------- shared visual library: rounded-cube geometry + soft glossy materials ----------
@@ -70,7 +71,10 @@ const pondN=(x,z)=>Math.pow(Math.pow(Math.abs((x-PX)/3.4),4)+Math.pow(Math.abs((
 const hillN=(x,z)=>Math.sin(x*.55)*Math.cos(z*.45)*.35+Math.sin(x*.23+z*.31)*.3;
 function terrainH(x,z){const d=Math.hypot(x,z),e=Math.max(Math.abs(x),Math.abs(z));return hillN(x,z)*ss(3,8,d)-(1-ss(.55,1,pondN(x,z)))*.6+ss(HALF,HALF+12,e)*7}
 function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-let SEED=0;try{SEED=+localStorage.getItem('hm_seed')||0}catch(e){}if(!SEED){SEED=1+Math.floor(Math.random()*1e9);try{localStorage.setItem('hm_seed',SEED)}catch(e){}}
+let WORLDPLAY=false,SEED=0;try{SEED=+localStorage.getItem('hm_seed')||0;migrateLegacyWorld(SEED);
+ if(globalThis.__skipMenu){if(!SEED)SEED=newWorldSlot('Test world')}
+ else SEED=await selectWorld();
+}catch(e){const load=document.getElementById('loadtxt');if(load)load.textContent='Cannot access browser saves. Enable browser storage and reload.';return}
 // ---------- MAIN MENU: make your hero (look, path, first companion), with a live preview ----------
 function mainMenu(){
  const lsg=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lss=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
@@ -135,8 +139,8 @@ function mainMenu(){
  let scr='home';
  return new Promise(res=>{
   const draw=()=>{let h=css+'<div class="mc">';
-   if(scr==='home')h+='<h1>🌿 Happy Meadow</h1><div class="sub">A cozy world of rounded blocks, potions, friendly creatures and dragons</div>'+
-    (old?'<div style="margin:6px 0 2px">Your hero: <b>'+heroLine(old)+'</b></div><button class="go" data-a="continue">▶ Continue</button><br><button class="back" data-a="edit">✏️ Change look</button><button class="back" data-a="new">✨ New adventure</button>':
+   if(scr==='home')h+='<h1>🌿 Wonderquest</h1><div class="sub">A cozy world of rounded blocks, potions, friendly creatures and dragons</div>'+
+    (old?'<div style="margin:6px 0 2px">Your hero: <b>'+heroLine(old)+'</b></div><button class="go" data-a="continue">▶ Continue</button><br><button class="back" data-a="edit">✏️ Change look</button><button class="back" data-a="new">🌍 Choose another world</button>':
      '<button class="go" data-a="start">'+(legacy?'▶ Make your hero':'▶ Start')+'</button>'+(legacy?'<div class="sub">Your saved world will be kept.</div>':''));
    else if(scr==='mode'){const B=(()=>{try{return JSON.parse(localStorage.getItem('hm_best_survival')||'null')}catch(e){return null}})(),ft=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0');
     h+=steps(1)+'<h2>Choose how to play</h2><div class="row">'+opt('mode','story','📖','Story','The full adventure: villagers, quests, mini-games, secrets to uncover and rare friends. If you faint, you wake up safe.')+
@@ -158,9 +162,9 @@ function mainMenu(){
    if(a==='continue'){el.remove();return res(Object.assign({tame:{},seen:{},party:[old.pet]},old))}
    if(a==='edit'){editOnly=true;pick.sex=old.sex;pick.cls=old.cls;look=Object.assign(DEF(old.sex),old.look||{});scr='look';return draw()}
    if(a==='saveLook'){old.sex=pick.sex;old.look=Object.assign({},look);lss('hm_hero_'+SEED,JSON.stringify(old));editOnly=false;scr='home';return draw()}
-   if(a==='new'){fresh=true;editOnly=false;scr='mode'}else if(a==='start'){scr='mode'}else if(a==='play'){
+   if(a==='new'){location.reload();return}else if(a==='start'){scr='mode'}else if(a==='play'){
     const hero={sex:pick.sex,cls:pick.cls,pet:pick.pet,mode:pick.mode,look:Object.assign({},look),party:[pick.pet],tame:{},seen:{},made:Date.now(),newGame:!legacy||fresh};
-    if(fresh&&(old||legacy)){lss('hm_world_'+SEED,null);lss('hm_hero_'+SEED,null);lss('hm_seed',1+Math.floor(Math.random()*1e9));try{sessionStorage.setItem('hm_newhero',JSON.stringify(hero))}catch(e){}el.innerHTML=css+'<div class="mc"><h2>✨ Creating a brand-new world...</h2></div>';setTimeout(()=>location.reload(),60);return}
+    // Existing worlds are never replaced by character creation.
     lss('hm_hero_'+SEED,JSON.stringify(hero));el.remove();return res(hero)}else scr=a;draw()});
   draw()})}
 let HERO0=null;try{HERO0=JSON.parse(sessionStorage.getItem('hm_newhero')||'null');if(HERO0){sessionStorage.removeItem('hm_newhero');localStorage.setItem('hm_hero_'+SEED,JSON.stringify(HERO0))}}catch(e){}
@@ -740,9 +744,9 @@ function validateCatalog(){const err=[],ids=new Set(),prod={};
  return{ok:!err.length,err,recipes:REC.length,potions:Object.keys(POT).length}}
 const CHECK=validateCatalog();if(!CHECK.ok)console.warn('Wondercraft registry problems',CHECK.err);
 // ----- journal (persists between sessions): discovered recipes, hints, failed experiments -----
-let JR={disc:{},hint:{},fail:[],retired:[]};try{const q=JSON.parse(localStorage.getItem('hm_wondercraft_v2')||'null');if(q)JR=Object.assign(JR,q)}catch(e){}
-const saveJ=()=>{try{localStorage.setItem('hm_wondercraft_v2',JSON.stringify(JR))}catch(e){}};
-try{const old=JSON.parse(localStorage.getItem('hm_wondercraft_v1')||'null');if(old&&!JR.migrated){JR.migrated=1;   // keep discoveries from the earlier recipe library
+let JR={disc:{},hint:{},fail:[],retired:[]};try{const q=JSON.parse(localStorage.getItem('hm_wondercraft_v2_'+SEED)||'null');if(q)JR=Object.assign(JR,q)}catch(e){}
+const saveJ=()=>{try{localStorage.setItem('hm_wondercraft_v2_'+SEED,JSON.stringify(JR))}catch(e){}};
+try{const old=JSON.parse(localStorage.getItem('hm_wondercraft_v1_'+SEED)||'null');if(old&&!JR.migrated){JR.migrated=1;   // keep discoveries from the earlier recipe library
  for(const k in old.disc||{}){const o=old.disc[k],m=REC.find(r=>r.c==='small'&&r.in.slice().sort().join()===o.seq.slice().sort().join()&&(r.order==='any'||r.in.join()===o.seq.join())&&(r.heat==='any'||r.heat==='simmer'));
   if(m&&!JR.disc[m.id])JR.disc[m.id]={t:Date.now(),seq:o.seq,heat:'simmer',station:o.station||'Cauldron',migrated:1};else JR.retired.push(o.result+' ('+o.seq.map(q=>ING[q]||q).join(' + ')+')')}saveJ()}}catch(e){}
 function foundWild(key){const s=key.slice(2),r=REC.find(q=>q.out===s);if(r&&!JR.disc[r.id]&&!JR.hint[r.id]){JR.hint[r.id]=1;saveJ();showPop(potInfo(key),null)}renderLog()}
@@ -1047,11 +1051,11 @@ function brewIt(){const seq=mix.slice(),cp=cPos||{x:P.x,y:P.y,z:P.z};mix.length=
   return failMix(sup?'incomplete':'incompatible',sup?'The mixture bubbles hopefully, then stops: it is INCOMPLETE. Something is missing. Your ingredients are safe.':'These ingredients are INCOMPATIBLE: they just fizzle apart. Your ingredients are safe.',label)}
  const ord=same.filter(r=>r.order==='any'||r.in.join()===seq.join());if(!ord.length)return failMix('order','So close! These belong together, but in a different ORDER. Ingredients safe.',label);
  const ht=ord.filter(r=>r.heat==='any'||r.heat===cHeat);if(!ht.length)return failMix('heat','Right ingredients! But the HEAT is not right for them. Try another heat. Ingredients safe.',label+' ('+HEATS[cHeat]+')');
- const r=ht.find(q=>q.heat===cHeat)||ht[0];for(const k of seq){if(k.startsWith('e:'))ess[k.slice(2)]--;else liq[k]-=10}finish(r,cp,seq)}
+ const r=ht.find(q=>q.heat===cHeat)||ht[0];if(!hasRoom('p','P:'+r.out))return msg('Potion belt full: store or use a potion first. Ingredients safe.');for(const k of seq){if(k.startsWith('e:'))ess[k.slice(2)]--;else liq[k]-=10}finish(r,cp,seq)}
 function fuseIt(){const a=fuse.slice(),cp=cPos||{x:P.x,y:P.y,z:P.z};fuse.length=0;const ins=a.map(k=>k.slice(2)),label=a.map(k=>potInfo(k).n).join(' + ');
  const r=REC.find(q=>q.c==='large'&&sameSet(q.in,ins));if(!r){const part=REC.filter(q=>q.c==='large'&&ins.some(s=>q.in.includes(s))).length;
   return failMix('incompatible',part?'These two potions swirl but will not fuse. (One of them IS part of '+part+' fusion'+(part>1?'s':'')+', just with a different partner.) Your potions are safe.':'These potions will not fuse. Your potions are safe.',label)}
- for(const k of a)pot[k]--;finish(r,cp,ins)}
+ const out='P:'+r.out,remaining=k=>(pot[k]||0)-a.filter(v=>v===k).length;if(remaining(out)>=ICAP||(!remaining(out)&&potKeys().filter(k=>remaining(k)>0).length>=POTBELT))return msg('Potion belt full: store or use a potion first. Ingredients safe.');for(const k of a)pot[k]--;finish(r,cp,ins)}
 function finish(r,cp,seq){const s=r.out,key='P:'+s,I=potInfo(key),isNew=!JR.disc[r.id];addPot(key,1);potSel=key;
  JR.disc[r.id]=JR.disc[r.id]||{t:Date.now(),seq,heat:r.c==='small'?cHeat:'n/a',station:cStation};delete JR.hint[r.id];saveJ();
  questEvent('brew',s);brewFX(cp,I,r);tone(r.c==='large'?[392,523,659,784,1047]:[523,659,784,1047],.45);if(isNew)showPop(I,r);ui();renderLog();msg('You made '+I.n+'! '+methodsOf(I))}
@@ -1093,8 +1097,8 @@ for(const s in POT)POT[s].tier=tierRule(s);
 const tierOfRec=r=>POT[r.out].tier;
 {const bad=Object.keys(POT).filter(s=>!(POT[s].tier>=1&&POT[s].tier<=5));if(bad.length)CHECK.err.push('potions without a tier: '+bad.join(', '))}
 // ---------- PROFILE (persists): Grand Creation unlock + saved custom block designs ----------
-let PROFILE={grand:{unlocked:false,built:0},designs:[],folders:['My Blocks'],mats:{}};try{const q=JSON.parse(localStorage.getItem('hm_profile_v1')||'null');if(q)PROFILE=Object.assign(PROFILE,q)}catch(e){}
-const saveProfile=()=>{try{localStorage.setItem('hm_profile_v1',JSON.stringify(PROFILE))}catch(e){}};
+let PROFILE={grand:{unlocked:false,built:0},designs:[],folders:['My Blocks'],mats:{}};try{const q=JSON.parse(localStorage.getItem('hm_profile_v1_'+SEED)||'null');if(q)PROFILE=Object.assign(PROFILE,q)}catch(e){}
+const saveProfile=()=>{try{localStorage.setItem('hm_profile_v1_'+SEED,JSON.stringify(PROFILE))}catch(e){}};
 const GRAND_REQ={3:3,4:2,5:1},GRAND_COST=[[9,12],[7,4],[24,2]],GRAND_POT='worldweaver-brew';
 function grandProgress(){const n={3:0,4:0,5:0};for(const id in JR.disc){const t=tierOfRec(RECBY[id]);if(n[t]!==undefined)n[t]++}return n}
 function grandReady(){const n=grandProgress();return Object.keys(GRAND_REQ).every(t=>n[t]>=GRAND_REQ[t])}
@@ -1250,8 +1254,8 @@ function adhesiveAhead(dx,dz){const l=Math.hypot(dx,dz)||1,x=Math.floor(P.x+dx/l
 var MODK=new Set(),initDone=false,saveT=30,saveWarned=false;
 const u8b64=u8=>{let s='';for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));return btoa(s)},b64u8=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
 let NOSAVE=false;
-function saveWorld(quiet){if(NOSAVE)return;const ch={};for(const k of MODK){const c=chunks.get(k),p=c?{r:pack(c.d),top:c.top}:packed.get(k);if(!p)continue;ch[k]=[u8b64(new Uint8Array(p.r.buffer,p.r.byteOffset,p.r.byteLength)),u8b64(new Uint8Array(p.top.buffer,p.top.byteOffset,p.top.byteLength))]}
- const PP=typeof ATTRACT!=='undefined'&&ATTRACT&&ATR.P0?ATR.P0:P;const st={v:1,gv:GENV,kf:3,ch,inv,liq,ess,pot,P:{x:PP.x,y:PP.y,z:PP.z},t:Date.now()};try{localStorage.setItem('hm_world_'+SEED,JSON.stringify(st));if(!quiet)msg('World saved')}catch(e){if(!saveWarned){saveWarned=true;msg('Could not save the world: browser storage is full')}}}
+function saveWorld(quiet){if(NOSAVE||!WORLDPLAY)return;const ch={};for(const k of MODK){const c=chunks.get(k),p=c?{r:pack(c.d),top:c.top}:packed.get(k);if(!p)continue;ch[k]=[u8b64(new Uint8Array(p.r.buffer,p.r.byteOffset,p.r.byteLength)),u8b64(new Uint8Array(p.top.buffer,p.top.byteOffset,p.top.byteLength))]}
+ const PP=typeof ATTRACT!=='undefined'&&ATTRACT&&ATR.P0?ATR.P0:P;const st={v:1,gv:GENV,kf:3,ch,inv,liq,ess,pot,P:{x:PP.x,y:PP.y,z:PP.z},t:Date.now()};try{localStorage.setItem('hm_world_'+SEED,JSON.stringify(st));if(!quiet)msg('World saved');return true}catch(e){if(!saveWarned||!quiet){saveWarned=true;msg('Could not save the world: browser storage is full')}return false}}
 function loadWorld(){let st=null;try{st=JSON.parse(localStorage.getItem('hm_world_'+SEED)||'null')}catch(e){}if(!st)return false;
  for(const k0 in st.ch){const k=st.kf===3?+k0:st.kf===2?ckey(Math.floor(k0/1024)-400,k0%1024-400):ckey(Math.floor(k0/256)-64,k0%256-64),r=b64u8(st.ch[k0][0]),t=b64u8(st.ch[k0][1]);packed.set(k,{r:new Uint16Array(r.buffer),top:new Int16Array(t.buffer)});chunks.delete(k);MODK.add(k)}lastK=-1;lastC=null;
  for(const k of Object.keys(inv))delete inv[k];Object.assign(inv,st.inv||{});for(const k of Object.keys(liq))delete liq[k];Object.assign(liq,st.liq||{});Object.assign(ess,st.ess||{});for(const k of Object.keys(pot))delete pot[k];Object.assign(pot,st.pot||{});
@@ -1466,7 +1470,7 @@ function onClick(btn,cx,cy){if(MG&&MG.click&&MG.click(btn,cx,cy))return;if(MG&&(
  if(btn===0){if(t===12){const d=doors.get(dk(h.x,h.y,h.z));d.open=!d.open;sfx('door');return msg(d.open?'Door opened':'Door closed')}
   if(TOUCH.on&&TOUCH.tool==='use')return msg('✋ Use only opens and talks. Tap ⛏ Break to dig blocks.');
   if(t===19)return msg('Bedrock: the very bottom of the world');{const need=HIT[t]||2,key=dk(h.x,h.y,h.z),e=hits.get(key)||{n:0,t:0};e.n++;e.t=3;hits.set(key,e);swingT=.35;zap(h);if(e.n<need){jiggle(h.x,h.y,h.z,t);sfx('hit');return msg(B[t].n+': hit '+e.n+' of '+need)}hits.delete(key);sfx('break')}
-  setB(h.x,h.y,h.z,0);melt(h.x,h.y,h.z,t);if(pondN(h.x+.5,h.z+.5)<1.3&&h.y+1<=wl+.05){drainTo=Math.min(drainTo,h.y);if(!res)makeReservoir(h.x,h.y,h.z)}if(t===14)iceT.push({x:h.x,y:h.y,z:h.z,t:25});const id=B[t].d;if(give(id,1))msg('Collected '+B[id].n);ui();rebuild();return}
+  if(!hasRoom('b',B[t].d)){bagFull(B[B[t].d].n);return}setB(h.x,h.y,h.z,0);melt(h.x,h.y,h.z,t);if(pondN(h.x+.5,h.z+.5)<1.3&&h.y+1<=wl+.05){drainTo=Math.min(drainTo,h.y);if(!res)makeReservoir(h.x,h.y,h.z)}if(t===14)iceT.push({x:h.x,y:h.y,z:h.z,t:25});const id=B[t].d;if(give(id,1))msg('Collected '+B[id].n);ui();rebuild();return}
  if(t===12){removeDoor(doors.get(dk(h.x,h.y,h.z)));addInv(12,1);ui();msg('Picked up door');return rebuild()}
  const id=selId();if(!id)return msg('Nothing selected: break blocks to collect some');if(id===18)return msg('Cherries are for snacking: press F near the raccoon');const x=h.x+h.f[0],y=h.y+h.f[1],z=h.z+h.f[2];
  if(!inW(x,y,z)||getB(x,y,z)||hitsPlayer(x,y,z))return msg('Can’t place there');
@@ -1863,8 +1867,8 @@ const POTBELT=10,ICAP=10,ITEMCAP=new Set([11,12,15,16,17,26,28,29,30,37,38]);let
 const invCap=id=>ITEMCAP.has(+id)?ICAP:Infinity;
 const hasRoom=(kind,id)=>{if(kind==='p'){if((pot[id]||0)>=ICAP){roomWhy='cap';return false}roomWhy='belt';return(pot[id]||0)>0||potKeys().length<POTBELT}if((inv[id]||0)>=invCap(id)){roomWhy='cap';return false}roomWhy='slots';return(inv[id]||0)>0||usedSlots()<bagSlots()};
 function addInv(id,n){n=n||1;const c=inv[id]||0,a=Math.max(0,Math.min(n,invCap(id)-c));if(a>0)inv[id]=c+a;if(a<n)capOverflow('b',id,n-a);return a}
-function addPot(k,n){n=n||1;const c=pot[k]||0,a=Math.max(0,Math.min(n,ICAP-c));if(a>0)pot[k]=c+a;if(a<n)capOverflow('p',k,n-a);return a}
-function capOverflow(kind,id,n){const nm=kind==='p'?potInfo(id).n:B[id].n;if(HERO&&HERO.home&&typeof chestData==='function'){const C_=chestData();if(kind==='p')C_.pot[id]=(C_.pot[id]||0)+n;else C_.inv[id]=(C_.inv[id]||0)+n;saveHero();msg('You can only carry '+ICAP+' '+nm+'. The extra went to your chest at home.')}else msg('You can only carry '+ICAP+' '+nm+'.')}
+function addPot(k,n){n=n||1;const c=pot[k]||0,a=!c&&potKeys().length>=POTBELT?0:Math.max(0,Math.min(n,ICAP-c));if(a>0)pot[k]=c+a;if(a<n)capOverflow('p',k,n-a);return a}
+function capOverflow(kind,id,n){const nm=kind==='p'?potInfo(id).n:B[id].n;if(HERO&&HERO.home&&typeof chestData==='function'){const C_=chestData();if(kind==='p')C_.pot[id]=(C_.pot[id]||0)+n;else C_.inv[id]=(C_.inv[id]||0)+n;saveHero();msg('You can only carry '+ICAP+' '+nm+'. The extra went to your chest at home.')}else msg('No space for extra '+nm+'.')}
 let bagFullT=0;function bagFull(name){if(performance.now()-bagFullT<2500)return;bagFullT=performance.now();if(roomWhy==='cap'){msg('You can only carry '+ICAP+(name?' '+name:' of that')+'. Place, drink or store some first.');sfx('miss');return}msg('🎒 Your bag is full ('+usedSlots()+'/'+bagSlots()+' slots)'+(name?': no room for '+name:'')+'. Store things in your chest at home.');sfx('miss')}
 function give(id,n){if(!hasRoom('b',id)){bagFull(B[id]&&B[id].n);return false}addInv(id,(n||1));return true}
 function givePot(key,n){if(!hasRoom('p',key)){bagFull(potInfo(key)&&potInfo(key).n);return false}addPot(key,(n||1));return true}
@@ -2793,7 +2797,7 @@ function modeMobLim(){const m=gmode();return m==='survival'?(night>.5?80:55):m==
 function survBest(){try{return JSON.parse(localStorage.getItem('hm_best_survival')||'null')}catch(e){return null}}
 const fmtT=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60,q=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(q).padStart(2,'0')};
 let modeDone=false;
-function modeStart(){if(modeDone)return;modeDone=true;const m=gmode();
+function modeStart(){if(modeDone)return;modeDone=true;WORLDPLAY=true;const m=gmode();
  if(m==='survival'){for(let i=0;i<70;i++)newMob(i%2?'jelly':'mole');for(let i=0;i<19;i++){newSpecial('skel');newSpecial('mole2')}SURV.t=HERO.survT||0;SURV.kills=HERO.survK||0;
   const h=document.createElement('div');h.style.cssText='position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:6;background:rgba(40,20,30,.62);color:#fff;border-radius:14px;padding:5px 12px;font:700 14px system-ui;pointer-events:none;white-space:nowrap';document.body.appendChild(h);SURV.hud=h}
  if(m==='explore')mobs.forEach((M,i)=>{if(i>=2){M.park=true;M.g.visible=false}});
@@ -2803,7 +2807,7 @@ function modeTick(dt){const m=gmode();if(m==='survival'&&!SURV.over){SURV.t+=dt;
  // exploration: keep only a couple of enemies around, out of sight
  if(m==='explore'&&(SURV.saveT-=dt)<=0){SURV.saveT=3;const act=mobs.filter(M=>!M.park&&!M.dead);if(act.length>2){act.sort((a,b)=>Math.hypot(b.x-P.x,b.z-P.z)-Math.hypot(a.x-P.x,a.z-P.z));for(const M of act.slice(0,act.length-2))if(Math.hypot(M.x-P.x,M.z-P.z)>25){M.park=true;M.g.visible=false}}}}
 // survival: falling ends the run
-function survivalOver(){if(SURV.over)return;SURV.over=true;hp=0;updHP();sfx('lose');const B=survBest(),best=!B||SURV.t>B.t;
+function survivalOver(){if(SURV.over)return;SURV.over=true;HERO.survT=SURV.t;HERO.survK=SURV.kills;HERO.survEnded=true;saveHero();saveWorld(true);NOSAVE=true;try{const meta=JSON.parse(localStorage.getItem(SLOT_PREFIX+SEED)||'{}');meta.ended=true;localStorage.setItem(SLOT_PREFIX+SEED,JSON.stringify(meta))}catch(e){}hp=0;updHP();sfx('lose');const B=survBest(),best=!B||SURV.t>B.t;
  if(best)try{localStorage.setItem('hm_best_survival',JSON.stringify({t:Math.floor(SURV.t),kills:SURV.kills,d:Date.now(),pet:HERO.pet}))}catch(e){}
  const runs=(()=>{try{return JSON.parse(localStorage.getItem('hm_runs_survival')||'[]')}catch(e){return[]}})();runs.push({t:Math.floor(SURV.t),k:SURV.kills,d:Date.now()});try{localStorage.setItem('hm_runs_survival',JSON.stringify(runs.slice(-20)))}catch(e){}
  const el=document.createElement('div');el.style.cssText='position:fixed;inset:0;z-index:25;display:grid;place-items:center;background:rgba(30,10,30,.55);font:15px/1.45 system-ui;color:#24384a';
@@ -2815,8 +2819,7 @@ function survivalOver(){if(SURV.over)return;SURV.over=true;hp=0;updHP();sfx('los
   '<button data-a="menu" style="border:0;border-radius:14px;padding:11px 18px;background:#e3ebf2;color:#24384a;font:600 15px system-ui;cursor:pointer;margin:4px">Main menu</button></div>';
  document.body.appendChild(el);
  el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const hero=Object.assign({},HERO,{party:[HERO.pet],tame:{},seen:{},mg:{},comp:{},survT:0,survK:0,newGame:true,made:Date.now()});delete hero.home;delete hero.chest;delete hero.starter;delete hero.pocket;
-  try{localStorage.removeItem('hm_world_'+SEED);localStorage.removeItem('hm_hero_'+SEED);localStorage.removeItem('hm_eco_'+SEED);localStorage.removeItem('hm_map_'+SEED);localStorage.removeItem('hm_xw_'+SEED);localStorage.setItem('hm_seed',1+Math.floor(Math.random()*1e9));
-   if(b.dataset.a==='again')sessionStorage.setItem('hm_newhero',JSON.stringify(hero))}catch(e){}
+  // Preserve the completed run; the world selector can create a fresh one.
   NOSAVE=true;el.innerHTML='<div style="background:#fff;border-radius:20px;padding:20px">'+(b.dataset.a==='again'?'Making a new survival world...':'Back to the menu...')+'</div>';setTimeout(()=>location.reload(),60)})}
 // a brand-new game always starts in the starting meadow
 function startSpot(){P.x=0;P.z=4;P.y=groundAt(0,4,10);P.vx=P.vy=P.vz=0;if(typeof ATR!=='undefined'&&ATR.P0)Object.assign(ATR.P0,{x:0,y:P.y,z:4})}
@@ -3153,7 +3156,7 @@ function animate(dt,speed,grounded,vy){
 // ---------- input ----------
 const keys={};let jumpBuf=0;
 const GAME=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight'];
-addEventListener('keydown',e=>{if(!GAME.includes(e.code))return;e.preventDefault();if(e.code==='Space'&&!e.repeat)jumpBuf=.12;keys[e.code]=true});
+addEventListener('keydown',e=>{if(!GAME.includes(e.code)||e.target?.closest('input,textarea,select,button,[contenteditable=true]')||!WORLDPLAY)return;e.preventDefault();if(e.code==='Space'&&!e.repeat)jumpBuf=.12;keys[e.code]=true});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
 const down=(...c)=>c.some(k=>keys[k]);
@@ -3238,7 +3241,7 @@ function renderSettings(){const b=(a,l,on)=>'<button '+a+' style="'+uiBtn+(on?';
  '<div style="opacity:.8;font-size:12px">Now: '+QUAL[qLevel].n+' · view distance '+(RVF*16)+' m · shadows '+(QUAL[qLevel].shadow||'off')+' · resolution x'+renderer.getPixelRatio().toFixed(2)+'</div>'+
  '<div style="margin-top:6px">🔊 Sound: '+b('data-mute',AU.set.mute?'Sound off':'Sound on',!AU.set.mute)+' Music '+b('data-mv="-"','−')+Math.round(AU.set.music*100)+'%'+b('data-mv="+"','+')+' Effects '+b('data-sv="-"','−')+Math.round(AU.set.sfx*100)+'%'+b('data-sv="+"','+')+'</div><div style="margin-top:6px">'+b('data-fps',fpsShow?'Hide FPS':'Show FPS',fpsShow)+b('data-touch',TOUCH.on?'Hide touch controls':'Show touch controls',TOUCH.on)+b('data-menu','🏠 Main menu')+b('data-close','Close')+'</div>'}
 setEl.onclick=e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.q){qPref=t.dataset.q;try{localStorage.setItem('hm_quality',qPref)}catch(e){}applyQuality(qPref==='auto'?qStart:['high','medium','low'].indexOf(qPref))}
- else if('mute' in t.dataset){AU.set.mute=!AU.set.mute;auInit();auVol()}else if(t.dataset.mv){AU.set.music=clamp(AU.set.music+(t.dataset.mv==='+'?.1:-.1),0,1);auVol()}else if(t.dataset.sv){AU.set.sfx=clamp(AU.set.sfx+(t.dataset.sv==='+'?.1:-.1),0,1);auVol()}else if('fps' in t.dataset){fpsShow=!fpsShow;fpsEl.textContent='';try{localStorage.setItem('hm_fps',fpsShow?'1':'0')}catch(e){}}else if('touch' in t.dataset)setTouch(!TOUCH.on);else if('menu' in t.dataset){try{saveWorld(true)}catch(e){}location.reload();return}else if('close' in t.dataset)setEl.style.display='none';renderSettings()};
+ else if('mute' in t.dataset){AU.set.mute=!AU.set.mute;auInit();auVol()}else if(t.dataset.mv){AU.set.music=clamp(AU.set.music+(t.dataset.mv==='+'?.1:-.1),0,1);auVol()}else if(t.dataset.sv){AU.set.sfx=clamp(AU.set.sfx+(t.dataset.sv==='+'?.1:-.1),0,1);auVol()}else if('fps' in t.dataset){fpsShow=!fpsShow;fpsEl.textContent='';try{localStorage.setItem('hm_fps',fpsShow?'1':'0')}catch(e){}}else if('touch' in t.dataset)setTouch(!TOUCH.on);else if('menu' in t.dataset){if(!saveWorld(false))return;location.reload();return}else if('close' in t.dataset)setEl.style.display='none';renderSettings()};
 function renderHelp(){helpEl.innerHTML='<b>❔ Controls</b>'+(TOUCH.on?'<div style="margin-top:6px"><b>Touch</b><br>Left stick: walk (push to the edge to run)<br>Drag the screen: look around · Pinch: zoom<br>Pick what a tap does with the tool buttons: ✋ Use (talk, doors, chests) · ⛏ Break (dig blocks, hit enemies) · 🧱 Place (put down your held block) · ⚔️ Fight (attack anyone)<br>Long-press: place a block with any tool<br>⤒ Jump (hold to hover or glide with potions) · 🧪 use your potion<br>☰ more: bag, craft, journal, companion, pour, throw, feed, infuse, dash, rest, next potion</div>':'')+
  '<div style="margin-top:6px"><b>Keyboard and mouse</b><br>WASD/arrows: move · Shift: run · Space: jump<br>Drag: look around · both buttons: walk forward and steer · wheel: zoom<br>Click: hit, break, open doors · Right-click: place, pick up doors · click villagers to chat (some invite you to mini-games: Hide and Seek, Companion Battles, the Meadow Party board game) · right-click someone to talk<br>1-9: choose block · C: craft · B: bag · M: map · J: quests · K: fight mode (or hold Shift and click) · T: companion · F: feed the raccoon cherries, or offer food to a rare creature · N: rest until night/morning<br>V: choose potion · E: drink · G: pour · R: throw · H: feed companion · X: infuse · Q: dash · L: Wondercraft Journal</div>'+
  '<div style="margin-top:6px"><b>Cauldrons</b><br>Small: liquids + heat · Large: fuse two potions · Grand Creation: design your own blocks</div><button style="'+uiBtn+'" onclick="this.parentNode.style.display=\'none\'">Close</button>'}
