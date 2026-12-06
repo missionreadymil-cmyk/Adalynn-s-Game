@@ -1351,6 +1351,9 @@ function ptex(kind){if(PTEX[kind])return PTEX[kind];const S=64,C=32,c=document.c
  else if(kind==='flake'){rad(C,C,C*.35,[[0,.9],[1,0]]);g.strokeStyle='rgba(255,255,255,.95)';g.lineWidth=3;g.lineCap='round';for(let i=0;i<6;i++){const a=i*Math.PI/3,ex=C+Math.cos(a)*26,ey=C+Math.sin(a)*26;g.beginPath();g.moveTo(C,C);g.lineTo(ex,ey);for(const s of[-1,1]){const mx2=C+Math.cos(a)*16,my2=C+Math.sin(a)*16;g.moveTo(mx2,my2);g.lineTo(mx2+Math.cos(a+s*.7)*7,my2+Math.sin(a+s*.7)*7)}g.stroke()}}
  else if(kind==='streak'){const q=g.createLinearGradient(0,0,0,S);q.addColorStop(0,'rgba(255,255,255,0)');q.addColorStop(.5,'rgba(255,255,255,.95)');q.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=q;g.fillRect(C-3,0,6,S);rad(C,C,9,[[0,.6],[1,0]])}
  else if(kind==='drop'){rad(C,C+4,C*.62,[[0,1],[.55,.85],[1,0]]);rad(C-7,C-4,8,[[0,1],[1,0]])}
+ else if(kind==='petal'){g.save();g.translate(C,C);g.rotate(-.45);g.fillStyle='rgba(255,255,255,.92)';g.beginPath();g.moveTo(0,25);g.bezierCurveTo(-33,3,-22,-26,0,-27);g.bezierCurveTo(22,-26,33,3,0,25);g.fill();g.strokeStyle='rgba(180,180,180,.55)';g.lineWidth=1.8;g.beginPath();g.moveTo(0,19);g.quadraticCurveTo(-3,-2,1,-20);g.stroke();g.restore()}
+ else if(kind==='heart'){g.fillStyle='rgba(255,255,255,.95)';g.beginPath();g.moveTo(32,54);g.bezierCurveTo(21,44,4,31,5,18);g.bezierCurveTo(6,4,23,4,32,18);g.bezierCurveTo(41,4,58,4,59,18);g.bezierCurveTo(60,31,43,44,32,54);g.fill()}
+ else if(kind==='star'){g.fillStyle='rgba(255,255,255,.96)';g.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?11:27,x=C+Math.cos(a)*r,y=C+Math.sin(a)*r;i?g.lineTo(x,y):g.moveTo(x,y)}g.closePath();g.fill()}
  const t=new THREE.CanvasTexture(c);PTEX[kind]=t;return t}
 const PVS='attribute float size;attribute vec4 pc;varying vec4 vC;uniform float scale;void main(){vC=pc;vec4 mv=modelViewMatrix*vec4(position,1.0);gl_PointSize=clamp(size*scale/max(0.1,-mv.z),1.0,512.0);gl_Position=projectionMatrix*mv;}';
 const PFS='uniform sampler2D map;varying vec4 vC;void main(){vec4 t=texture2D(map,gl_PointCoord);float a=t.a*vC.a;if(a<0.004)discard;gl_FragColor=vec4(vC.rgb*t.rgb,a);}';
@@ -1412,8 +1415,8 @@ function dropIcon(col){const k='d'+col;if(!ICN[k]){const S=28,c=document.createE
 const RINGS=[],STREAMS=[];let drinkT=0,heldKey=null,heldG=null;
 // Visual-only magic palette, derived from authored gameplay effects. Never changes outcomes.
 const MAGIC_STYLES={
- frost:{c:0xbceaff,p:'flake'},fire:{c:0xffa04a,p:'spark'},nature:{c:0x91e894,p:'soft'},water:{c:0x70dafa,p:'bubble'},
- motion:{c:0xbdeaff,p:'streak'},arcane:{c:0xceadff,p:'spark'},light:{c:0xffe7a0,p:'spark'},care:{c:0xffb8d7,p:'soft'},earth:{c:0xe3bd8b,p:'soft'}
+ frost:{c:0xbceaff,p:'flake'},fire:{c:0xffa04a,p:'spark'},nature:{c:0x91e894,p:'petal'},water:{c:0x70dafa,p:'bubble'},
+ motion:{c:0xbdeaff,p:'streak'},arcane:{c:0xceadff,p:'spark'},light:{c:0xffe7a0,p:'star'},care:{c:0xffb8d7,p:'heart'},earth:{c:0xe3bd8b,p:'soft'}
 };
 function magicStyle(I){const text=[I.slug||'',I.act?.[0]||'',...(I.fx||[]).flatMap(f=>f.slice(0,2)),I.cr?.[0]||''].join(' ').toLowerCase();
  const k=/frost|freeze|snow|ice|chill/.test(text)?'frost':/fire|ember|lava|heat|flame/.test(text)?'fire':/regrow|tree|garden|growth|leaf|bloom|plant/.test(text)?'nature':/water|aqua|geyser|bubble|rain|swim/.test(text)?'water':/heal|calm|trust|friend|treat|heart/.test(text)?'care':/speed|jump|grav|glide|flight|dash|wind|hover|bounce/.test(text)?'motion':/light|star|sun|beacon|glow/.test(text)?'light':/stone|earth|wall|bridge|rock/.test(text)?'earth':'arcane';
@@ -1421,10 +1424,10 @@ function magicStyle(I){const text=[I.slug||'',I.act?.[0]||'',...(I.fx||[]).flatM
 const magicBudget=()=>qLevel===0?1:qLevel===1?.72:qLevel===2?.45:.24;
 function magicAccent(I,x,y,z,kind='drink'){const S=magicStyle(I),tier=I.tier||1,scale=kind==='brew'?1.3:kind==='impact'?1.15:1;
  const count=Math.max(6,Math.round((12+tier*5)*magicBudget())),life=.65+tier*.12;
- for(let i=0;i<count;i++){const a=i/count*TAU,rad=.35+Math.random()*.45,v=1.1+tier*.24;emit(S.p,S.p==='spark'||S.p==='soft'||S.p==='streak',{x:x+Math.cos(a)*rad,y:y+.12,z:z+Math.sin(a)*rad,c:i%5?S.c:I.c,life:life+Math.random()*.35,s0:.11+tier*.025,s1:.03,a0:.9,vy:kind==='drink'?v:1.6+Math.random()*2,vx:Math.cos(a)*v*scale,vz:Math.sin(a)*v*scale,grav:kind==='drink'?0:3,drag:.5,tw:12})}
+ for(let i=0;i<count;i++){const a=i/count*TAU,rad=.35+Math.random()*.45,v=1.1+tier*.24;emit(S.p,S.p==='spark'||S.p==='soft'||S.p==='streak',{x:x+Math.cos(a)*rad,y:y+.12,z:z+Math.sin(a)*rad,c:S.p==='petal'?[0x9ce6a4,0xf8a8ce,0xc2abf5,0xffdb8c][i%4]:i%5?S.c:I.c,life:life+Math.random()*.35,s0:.11+tier*.025,s1:.03,a0:.9,vy:kind==='drink'?v:1.6+Math.random()*2,vx:Math.cos(a)*v*scale,vz:Math.sin(a)*v*scale,grav:kind==='drink'?0:3,drag:.5,tw:12})}
  ringFX(x,y,z,S.c,(1.2+tier*.32)*scale,.55+tier*.12);
  if(tier>=3&&qLevel<=1)ringFX(x,y+.08,z,tier===5?0xffdc85:I.c,(1.7+tier*.4)*scale,.85+tier*.13);
- if(tier===5){for(let i=0;i<Math.round(12*magicBudget());i++){const a=i/12*TAU;emit('spark',1,{x:x+Math.cos(a)*.8,y:y+.2,z:z+Math.sin(a)*.8,c:0xffe6a6,life:1.2,s0:.22,s1:.02,vy:2.2,orb:{cx:x,cz:z,r:.8,a,w:2.8},tw:16})}}
+ if(tier===5){for(let i=0;i<Math.round(12*magicBudget());i++){const a=i/12*TAU;emit(i%3?'spark':'star',1,{x:x+Math.cos(a)*.8,y:y+.2,z:z+Math.sin(a)*.8,c:0xffe6a6,life:1.2,s0:.22,s1:.02,vy:2.2,orb:{cx:x,cz:z,r:.8,a,w:2.8},tw:16})}}
 }
 let auraClock=0,auraIndex=0;
 function activeMagicAura(dt){auraClock-=dt;if(auraClock>0)return;auraClock=qLevel<=1?.16:.35;const list=Object.values(FX).filter(f=>f.t>0);if(!list.length||!WORLDPLAY)return;const f=list[auraIndex++%list.length],S=magicStyle({slug:f.kind}),a=performance.now()*.003;
