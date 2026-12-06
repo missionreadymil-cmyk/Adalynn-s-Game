@@ -3165,7 +3165,7 @@ function weatherTick(dt){const deep=clamp(-(P.y+2)/25,0,1);WX.zT-=dt;if(WX.zT<=0
  wxSound(k,WX.type)}
 const wxLabel=()=>WX.type!=='clear'&&WX.k>.3?'   '+WXT[WX.type].ic+' '+WXT[WX.type].n:'';
 // Surface detail is decorative and derived from actual loaded grass columns; never edits voxels.
-const DETAIL_CAP=700,detailDM=new THREE.Object3D(),detailColor=new THREE.Color(),detailTime={value:0};
+const DETAIL_CAP=4096,detailDM=new THREE.Object3D(),detailColor=new THREE.Color(),detailLime=new THREE.Color(0xb3d76a),detailTime={value:0};
 function bladeGeometry(){const a=[];for(let i=0;i<5;i++){const an=i*2.399,dx=Math.cos(an),dz=Math.sin(an),x=dx*.055,z=dz*.055,w=.035,h=.17+i*.025;
  a.push(x-dz*w,0,z+dx*w,x+dz*w,0,z-dx*w,x+dx*.075,.7*h,z+dz*.075,x+dz*w,0,z-dx*w,x+dx*.13,h,z+dz*.13,x+dx*.075,.7*h,z+dz*.075)}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(a,3));g.computeVertexNormals();return g}
@@ -3177,21 +3177,51 @@ const detailStem=new THREE.InstancedMesh(new THREE.CylinderGeometry(.012,.018,.2
 function petalGeometry(){const p=[],norm=[];for(let i=0;i<5;i++){const a=i*TAU/5,g=new THREE.SphereGeometry(.075,8,6);g.scale(.78,.37,1.05);g.translate(0,0,.08);g.rotateY(a);const h=g.toNonIndexed();p.push(...h.attributes.position.array);norm.push(...h.attributes.normal.array);h.dispose();g.dispose()}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));return g}
 const detailFlower=new THREE.InstancedMesh(petalGeometry(),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.76}),DETAIL_CAP);
 const detailPollen=new THREE.InstancedMesh(new THREE.SphereGeometry(.047,8,6),new THREE.MeshStandardMaterial({color:0xffdc73,roughness:.8}),DETAIL_CAP);
-const detailFlowerSites=[];
+const detailFlowerSites=new Map(),detailCandidates=new Map();
 for(const m of [detailGrass,detailStem,detailFlower,detailPollen]){m.count=0;m.frustumCulled=false;m.receiveShadow=true;scene.add(m)}
-let detailRefresh=0,detailX=NaN,detailZ=NaN,detailQ=-1;
-function surfaceDetails(dt){detailTime.value+=dt;if(ATTRACT||!WORLDPLAY||qLevel===3){detailGrass.count=detailStem.count=detailFlower.count=detailPollen.count=0;detailFlowerSites.length=0;detailQ=-1;return}
- const px=Math.floor(P.x),pz=Math.floor(P.z),radius=qLevel===0?18:qLevel===1?14:9;
- detailRefresh-=dt;if(detailRefresh>0&&Math.abs(px-detailX)<3&&Math.abs(pz-detailZ)<3&&detailQ===qLevel)return;
- detailRefresh=.65;detailX=px;detailZ=pz;detailQ=qLevel;detailFlowerSites.length=0;let n=0,f=0;
- for(let dz=-radius;dz<=radius;dz++)for(let dx=-radius;dx<=radius;dx++){
-  if(dx*dx+dz*dz>radius*radius||n>=DETAIL_CAP)continue;const x=px+dx,z=pz+dz,c=chunks.get(ckey(x>>4,z>>4));if(!c||!c.g)continue;
-  const ci=(x&15)+16*(z&15),y=c.top[ci],t=c.d[ci+CA*(y-WY0)];if((t!==1&&t!==33)||Math.abs(y+1-P.y)>14)continue;
-  const h=hash(x,z,401),w=waterSurf(x+.5,z+.5);if(h>.62||w!==null&&w>y+.85)continue;
-  const x0=x+.18+hash(x,z,402)*.64,z0=z+.18+hash(x,z,403)*.64,sc=.8+hash(x,z,404)*.65;
-  detailDM.position.set(x0,y+.98,z0);detailDM.rotation.set(0,h*TAU,0);detailDM.scale.set(sc,sc,sc);detailDM.updateMatrix();detailGrass.setMatrixAt(n,detailDM.matrix);
-  detailColor.setHex(t===33?0x449d54:0x6aac42).lerp(new THREE.Color(0xb3d76a),hash(x,z,405)*.55);detailGrass.setColorAt(n++,detailColor);
-  if(h<(t===33?.12:.10)&&f<DETAIL_CAP){detailDM.position.y=y+1+.12*sc;detailDM.scale.setScalar(sc);detailDM.updateMatrix();detailStem.setMatrixAt(f,detailDM.matrix);detailDM.position.y=y+1+.24*sc;detailDM.updateMatrix();detailFlower.setMatrixAt(f,detailDM.matrix);const palette=t===33?[0xff8fb3,0xfba85c,0xc98aff,0x65d6c4]:[0xff9ec6,0xffdc79,0xfff4dc,0xbba2ec,0x87c8f4];detailFlower.setColorAt(f,detailColor.setHex(palette[Math.floor(hash(x,z,406)*palette.length)]));detailDM.position.y+=.021*sc;detailDM.updateMatrix();detailPollen.setMatrixAt(f++,detailDM.matrix);if(detailFlowerSites.length<128)detailFlowerSites.push([x0,y+1+.24*sc,z0])}
+let detailRefresh=0,detailX=NaN,detailZ=NaN;
+// Stable coordinate-keyed decoration cache. Adaptive quality never deletes nearby plants.
+function surfaceDetails(dt){
+ detailTime.value+=dt;
+ if(ATTRACT||!WORLDPLAY){detailGrass.count=detailStem.count=detailFlower.count=detailPollen.count=0;detailFlowerSites.clear();detailCandidates.clear();detailX=detailZ=NaN;return}
+ const cx=Math.floor(P.x/16),cz=Math.floor(P.z/16);
+ detailRefresh-=dt;
+ if(detailRefresh>0&&cx===detailX&&cz===detailZ)return;
+ detailRefresh=.5;detailX=cx;detailZ=cz;
+ const keep=new Set();let changed=false;
+ for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++){
+  const k=ckey(cx+dx,cz+dz),c=chunks.get(k);
+  if(!c||!c.g||!c.g.visible)continue;keep.add(k);
+  // Water and edits may change exposed surfaces; compare actual cell signatures.
+  const cells=[];
+  for(let ci=0;ci<CA;ci++){
+   const y=c.top[ci],t=c.d[ci+CA*(y-WY0)];
+   if(t!==1&&t!==33)continue;
+   const x=c.cx*16+(ci&15),z=c.cz*16+(ci>>4),h=hash(x,z,401);
+   if(h>.48)continue;
+   const w=waterSurf(x+.5,z+.5);if(w!==null&&w>y+.85)continue;
+   cells.push([x,y,z,t,h]);
+  }
+  const sig=cells.map(v=>v.slice(0,4).join(',')).join(';'),old=detailCandidates.get(k);
+  if(!old||old.sig!==sig){detailCandidates.set(k,{sig,cells});changed=true}
+ }
+ for(const k of detailCandidates.keys())if(!keep.has(k)){detailCandidates.delete(k);changed=true}
+ if(!changed)return;
+ detailFlowerSites.clear();let n=0,f=0;
+ // Sort by fixed coordinates, never by the player or the order chunks completed.
+ const all=[...detailCandidates.values()].flatMap(v=>v.cells).sort((a,b)=>a[0]-b[0]||a[2]-b[2]);
+ for(const [x,y,z,t,h] of all){
+  if(n>=DETAIL_CAP)break;
+  const x0=x+.23+hash(x,z,402)*.54,z0=z+.23+hash(x,z,403)*.54,sc=.8+hash(x,z,404)*.65;
+  detailDM.position.set(x0,y+.98,z0);detailDM.rotation.set(0,h*TAU,0);detailDM.scale.setScalar(sc);detailDM.updateMatrix();detailGrass.setMatrixAt(n,detailDM.matrix);
+  detailColor.setHex(t===33?0x449d54:0x6aac42).lerp(detailLime,hash(x,z,405)*.55);detailGrass.setColorAt(n++,detailColor);
+  if(h<(t===33?.12:.10)&&f<DETAIL_CAP){
+   detailDM.position.y=y+1+.12*sc;detailDM.updateMatrix();detailStem.setMatrixAt(f,detailDM.matrix);
+   detailDM.position.y=y+1+.24*sc;detailDM.updateMatrix();detailFlower.setMatrixAt(f,detailDM.matrix);
+   const palette=t===33?[0xff8fb3,0xfba85c,0xc98aff,0x65d6c4]:[0xff9ec6,0xffdc79,0xfff4dc,0xbba2ec,0x87c8f4];
+   detailFlower.setColorAt(f,detailColor.setHex(palette[Math.floor(hash(x,z,406)*palette.length)]));detailDM.position.y+=.021*sc;detailDM.updateMatrix();detailPollen.setMatrixAt(f++,detailDM.matrix);
+   detailFlowerSites.set(x+','+z,[x0,y+1+.24*sc,z0]);
+  }
  }
  detailGrass.count=n;detailStem.count=detailFlower.count=detailPollen.count=f;
  for(const m of [detailGrass,detailStem,detailFlower,detailPollen]){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}
@@ -3200,11 +3230,25 @@ function surfaceDetails(dt){detailTime.value+=dt;if(ATTRACT||!WORLDPLAY||qLevel=
 const gardenBflies=[],bfWing=rbox(.16,.022,.21,.01,2),bfBody=rbox(.04,.055,.16,.018,2),bfInk=new THREE.MeshStandardMaterial({color:0x493d61,roughness:.8});
 for(let i=0;i<12;i++){const g=new THREE.Group(),body=new THREE.Mesh(bfBody,bfInk);g.add(body);const wings=[];const c=[0xf6a3cf,0xffce77,0xa98dec,0x6dd9d0,0x86b7f4,0xffa78c][i%6],m=new THREE.MeshStandardMaterial({color:c,roughness:.8,side:THREE.DoubleSide});
  for(const d of [-1,1]){const pivot=new THREE.Group(),w=new THREE.Mesh(bfWing,m),spot=new THREE.Mesh(rbox(.065,.025,.08,.012,1),new THREE.MeshStandardMaterial({color:0xfff0d8,roughness:.8}));w.position.x=d*.085;spot.position.set(d*.1,.013,-.035);pivot.add(w,spot);g.add(pivot);wings.push(pivot)}g.visible=false;scene.add(g);gardenBflies.push({g,wings,phase:i*2.399})}
-function gardenFlight(){const t=detailTime.value,max=qLevel===0?12:qLevel===1?7:qLevel===2?3:0;
- for(let i=0;i<gardenBflies.length;i++){const B=gardenBflies[i],site=detailFlowerSites[i*3];B.g.visible=!!site&&i<max&&!ATTRACT&&WORLDPLAY&&night<.55;if(!B.g.visible)continue;
-  const a=t*.8+B.phase,r=.25+.12*(i%3),x=site[0]+Math.cos(a)*r,z=site[2]+Math.sin(a)*r,y=site[1]+.25+.12*Math.sin(t*2+B.phase);
-  if(solidAt(Math.floor(x),Math.floor(y),Math.floor(z))){B.g.visible=false;continue}
-  B.g.position.set(x,y,z);B.g.rotation.y=-a;const flap=.35+.8*Math.sin(t*13+B.phase);B.wings[0].rotation.z=-flap;B.wings[1].rotation.z=flap}}
+function gardenFlight(){
+ const t=detailTime.value,used=new Set(gardenBflies.map(B=>B.site).filter(k=>detailFlowerSites.has(k)));
+ for(let i=0;i<gardenBflies.length;i++){
+  const B=gardenBflies[i];
+  if(ATTRACT||!WORLDPLAY||night>=.55){B.g.visible=false;continue}
+  let site=detailFlowerSites.get(B.site);
+  // Retain the same flower anchor until well outside the nearby area.
+  if(!site||Math.hypot(site[0]-P.x,site[2]-P.z)>27){
+   if(B.site)used.delete(B.site);B.site=null;site=null;let best=18;
+   for(const [k,v] of detailFlowerSites){if(used.has(k)||Math.abs(v[1]-P.y)>6)continue;const d=Math.hypot(v[0]-P.x,v[2]-P.z);if(d<best){best=d;B.site=k;site=v}}
+   if(B.site)used.add(B.site);
+  }
+  if(!site){B.g.visible=false;continue}
+  const a=t*.8+B.phase,r=.25+.12*(i%3),x=site[0]+Math.cos(a)*r,z=site[2]+Math.sin(a)*r,y=site[1]+.32+.12*Math.sin(t*2+B.phase);
+  // Stay above the source flower if an orbit would clip into neighboring terrain.
+  if(solidAt(Math.floor(x),Math.floor(y),Math.floor(z)))B.g.position.set(site[0],site[1]+.36,site[2]);else B.g.position.set(x,y,z);
+  B.g.visible=true;B.g.rotation.y=-a;const flap=.35+.8*Math.sin(t*13+B.phase);B.wings[0].rotation.z=-flap;B.wings[1].rotation.z=flap;
+ }
+}
 let artT=0;
 function artTick(dt){surfaceDetails(dt);gardenFlight();const t=performance.now()/1000,dk=4*night*(1-night),deep=clamp(-(P.y+2)/25,0,1);skyBowTick(dt,deep);farTick(deep);volcanoTick(dt);seaTick(dt);
  // clouds drift with the wind and wrap around you
