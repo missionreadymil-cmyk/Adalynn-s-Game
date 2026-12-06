@@ -30,17 +30,17 @@ function migrateLegacyWorld(seed){
 function selectWorld(){
  return new Promise(resolve=>{
   const el=document.createElement('section');
-  el.style.cssText='position:fixed;inset:0;z-index:40;overflow:auto;display:grid;place-items:center;background:linear-gradient(155deg,#c6e6fa,#b8e5bf);font:16px system-ui;color:#254438;padding:16px;box-sizing:border-box';
+  el.style.cssText='position:fixed;inset:0;z-index:40;overflow:auto;display:grid;place-items:center;background:radial-gradient(ellipse at 12% 8%,#ffe4bb 0%,transparent 43%),radial-gradient(ellipse at 85% 12%,#e7c7fc 0%,transparent 52%),linear-gradient(155deg,#c6e6fa,#c1ebc9);font:16px system-ui;color:#42375b;padding:16px;box-sizing:border-box';
   const panel=document.createElement('div');
-  panel.style.cssText='width:min(520px,100%);box-sizing:border-box;background:#fff;border-radius:24px;padding:24px;box-shadow:0 14px 50px #193d3a33';
+  panel.style.cssText='width:min(520px,100%);box-sizing:border-box;background:linear-gradient(145deg,#fffdf6,#faf0ff);border:1px solid #fff;border-radius:26px;padding:26px;box-shadow:0 14px 50px #4d366333';
   el.append(panel);document.body.append(el);
-  const title=document.createElement('h1');title.textContent='🌿 Wonderquest';title.style.margin='0';panel.append(title);
+  const title=document.createElement('h1');title.textContent='🌿 Wonderquest';title.style.cssText='margin:0;color:#694791;letter-spacing:.02em;font-size:clamp(28px,6vw,40px)';panel.append(title);
   const sub=document.createElement('p');sub.textContent='Choose a saved world or begin a new adventure. Existing worlds stay safe.';panel.append(sub);
   const error=document.createElement('p');error.setAttribute('role','alert');error.style.color='#9e2636';
-  const button=(label,act)=>{const b=document.createElement('button');b.textContent=label;b.style.cssText='display:block;width:100%;text-align:left;border:1px solid #d3e5d9;background:#f0f8f3;padding:12px 14px;margin:8px 0;border-radius:12px;font:600 15px system-ui;color:#254438;cursor:pointer';b.onclick=()=>{try{act()}catch(e){error.textContent='Could not open or save a world. Browser storage may be unavailable or full.'}};panel.append(b);return b};
+  const button=(label,act)=>{const b=document.createElement('button');b.textContent=label;b.style.cssText='display:block;width:100%;text-align:left;border:1px solid #d9c8f1;background:#f4ecff;padding:12px 14px;margin:8px 0;border-radius:12px;font:600 15px system-ui;color:#493763;cursor:pointer';b.onclick=()=>{try{act()}catch(e){error.textContent='Could not open or save a world. Browser storage may be unavailable or full.'}};panel.append(b);return b};
   const open=seed=>{localStorage.setItem('hm_seed',String(seed));el.remove();resolve(seed)};
   for(const w of worldSlots()){const b=button(w.name+' · '+w.mode+(w.ended?' · ended':''),()=>open(w.seed));if(w.ended){b.disabled=true;b.style.opacity='.6'}}
-  const name=document.createElement('input');name.placeholder='Name your new world';name.maxLength=60;name.setAttribute('aria-label','New world name');name.style.cssText='width:100%;box-sizing:border-box;padding:12px;border:1px solid #b6d3bd;border-radius:10px;font:16px system-ui;margin-top:14px';panel.append(name);
-  button('＋ Create new world',()=>open(newWorldSlot(name.value)));panel.append(error);
+  const name=document.createElement('input');name.placeholder='Name your new world';name.maxLength=60;name.setAttribute('aria-label','New world name');name.style.cssText='width:100%;box-sizing:border-box;padding:12px;border:1px solid #c7b1e0;border-radius:10px;font:16px system-ui;margin-top:14px';panel.append(name);
+  const create=button('＋ Create new world',()=>open(newWorldSlot(name.value)));create.style.background='linear-gradient(120deg,#7651ad,#9253a0)';create.style.color='#fff';create.style.textAlign='center';panel.append(error);
  });
 }
