@@ -1,0 +1,15 @@
+{
+  "name": "wonderquest-multiplayer-dev",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.cjs",
+    "test": "node access.test.cjs && node realtime.test.cjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}
