@@ -18,3 +18,18 @@ Potion effects communicate their effect family (frost, fire, nature, water, moti
 
 ## Current development status
 World slots and save/inventory changes: isolated logic/syntax checks completed, browser regression pending. Visual pass: surface decorations, texture resolution, warmer sunlight, effect-family particles, auras, spell trails and telegraphs; source syntax checked, live WebGL rendering and device performance pending.
+
+
+## Adalynn's creative direction — required
+Wonderquest is a colorful, girl-friendly fantasy sandbox first and foremost, welcoming to every player. Use the daughter's preferences as the guiding art direction, rather than generic realism or an all-pink palette. Prefer lush mint/jade greens, rose and peach flowers, lavender and amethyst, sky blue and turquoise, warm gold, creamy white, and deeper contrasting night tones. Retain strong contrast and recognizable natural materials. Avoid neon overload, muddy textures, excessive bloom, or frightening presentation in peaceful exploration. Keep story and survival variety without forcing combat on players.
+
+### Storybook palette and details (current branch)
+- Lavender/cream UI, warm gold selection accents, readable dark-plum HUD and coordinated world selector.
+- Mint/jade vegetation, warmer pastel sand, rose-clay roofs, lavender dusk and indigo night. Existing texture patterns, block IDs and geometry stay intact.
+- Five-petal flowers with gold centers, biome-appropriate colors, animated articulated butterflies, and existing wind-animated grass. Decorative effects are quality-scaled and never replace solid terrain or resource blocks.
+- Open cauldron vessels with tier-distinct colors, metallic rims, handles, feet, inset animated brew surface and decorative sigil. Preserve station type, collision and ingredient logic.
+- Nature magic uses multicolored petals, friendship magic uses hearts, light magic uses stars; retain frost, fire, water, movement, earth and arcane visual language. Legendary stars are accents, not screen-filling flashes.
+- Keep all appearance choices available to all heroes; existing choices remain valid.
+
+### Additional visual regression checks
+Test petals, pollen, butterfly wings, cauldron interior/rim and liquid, particles and visual colors on mobile/desktop. Ensure butterflies remain decorative and hide inside solid blocks, decorations do not obscure building or selection, nighttime remains legible, and low quality remains smooth. The present changes have passed source-level JavaScript syntax checks and exact comparison of protected mesh and shader code and recipe catalog against the original baseline. Browser screenshots, shader compilation, framerate and interactive gameplay are not yet verified. Do not promote these changes to main before testing.
