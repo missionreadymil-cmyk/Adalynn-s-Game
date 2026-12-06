@@ -3285,10 +3285,12 @@ function animate(dt,speed,grounded,vy){
 
 // ---------- input ----------
 const keys={};let jumpBuf=0;
+function pressJump(){if(!WORLDPLAY)return;if(!keys.Space)jumpBuf=.18;keys.Space=true}
+function releaseJump(){keys.Space=false}
 const GAME=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight'];
-addEventListener('keydown',e=>{if(!GAME.includes(e.code)||e.target?.closest('input,textarea,select,button,[contenteditable=true]')||!WORLDPLAY)return;e.preventDefault();if(e.code==='Space'&&!e.repeat)jumpBuf=.12;keys[e.code]=true});
+addEventListener('keydown',e=>{if(!GAME.includes(e.code)||e.target?.closest?.('input,textarea,select,button,[contenteditable=true]')||!WORLDPLAY)return;e.preventDefault();if(e.code==='Space'){if(!e.repeat)pressJump();return}keys[e.code]=true});
 addEventListener('keyup',e=>{keys[e.code]=false});
-addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;jumpBuf=0});
 const down=(...c)=>c.some(k=>keys[k]);
 const statusEl=document.getElementById('status'),speedEl=document.getElementById('speed');
 
@@ -3322,7 +3324,7 @@ function step(dt){
  const fx=-Math.sin(yaw),fz=-Math.cos(yaw),dx=fx*iy+(-fz)*ix,dz=fz*iy+fx*ix;
  const top=(down('ShiftLeft','ShiftRight')||JOY.run?6.5:3.5)*speedMul()*(P.swim?.6:1),acc=(P.grounded?32:8)*dt;
  P.vx=mt(P.vx,dx*top,acc);P.vz=mt(P.vz,dz*top,acc);
- if(P.grounded){P.air2=true;if(jumpBuf>0){P.vy=jumpVel();jumpBuf=0;sfx('jump')}}else{if(jumpBuf>0&&FX.jump&&FX.jump.kind==='double'&&P.air2){P.air2=false;jumpBuf=0;P.vy=jumpVel()*.95;burst(P.x,P.y,P.z,0xffd0f0,6)}P.vy-=19.6*dt*gravMul()*buoyMul();if(FX.grav&&FX.grav.kind==='hover'&&keys.Space&&P.vy<2.4&&P.y-groundAt(P.x,P.z,P.y)<(FX.grav.x||6))P.vy=Math.min(2.4,P.vy+32*dt);if(FX.grav&&FX.grav.kind==='feather'&&P.vy<-4)P.vy=-4;if(FX.glide&&keys.Space&&P.vy<-1.4)P.vy=-1.4}
+ if(P.grounded){P.air2=true;if(jumpBuf>0){P.vy=jumpVel();P.grounded=false;jumpBuf=0;sfx('jump')}}else{if(jumpBuf>0&&FX.jump&&FX.jump.kind==='double'&&P.air2){P.air2=false;jumpBuf=0;P.vy=jumpVel()*.95;burst(P.x,P.y,P.z,0xffd0f0,6)}P.vy-=19.6*dt*gravMul()*buoyMul();if(FX.grav&&FX.grav.kind==='hover'&&keys.Space&&P.vy<2.4&&P.y-groundAt(P.x,P.z,P.y)<(FX.grav.x||6))P.vy=Math.min(2.4,P.vy+32*dt);if(FX.grav&&FX.grav.kind==='feather'&&P.vy<-4)P.vy=-4;if(FX.glide&&keys.Space&&P.vy<-1.4)P.vy=-1.4}
  const nx=P.x+P.vx*dt,nz=P.z+P.vz*dt;
  const ok=(x,z)=>[[.25,.25],[.25,-.25],[-.25,.25],[-.25,-.25]].every(([a,b])=>groundAt(x+a,z+b,P.y)-P.y<=1.2*Math.hypot(x-P.x,z-P.z)+.05);
  const wall=Math.hypot(dx,dz)>.1&&!ok(nx,nz);if(ok(nx,nz)){P.x=nx;P.z=nz}else if(ok(nx,P.z)){P.x=nx;P.vz=0}else if(ok(P.x,nz)){P.z=nz;P.vx=0}else{P.vx=P.vz=0}
@@ -3390,8 +3392,8 @@ function buildTouch(){if(TOUCH.built)return;TOUCH.built=true;const st=document.c
  joy.addEventListener('pointerdown',e=>{e.preventDefault();joy.setPointerCapture(e.pointerId);JOY.id=e.pointerId;jmove(e)});joy.addEventListener('pointermove',e=>{if(e.pointerId===JOY.id)jmove(e)});
  const jend=e=>{if(e.pointerId!==JOY.id)return;JOY.active=false;JOY.x=JOY.y=0;JOY.run=false;JOY.id=-1;knob.style.transform=''};joy.addEventListener('pointerup',jend);joy.addEventListener('pointercancel',jend);
  const btn=(label,right,bottom,size,down,up)=>{const b=document.createElement('button');b.className='tb';b.innerHTML=label;b.style.cssText+='right:calc('+right+'px + env(safe-area-inset-right,0px));bottom:calc('+bottom+'px + env(safe-area-inset-bottom,0px));width:'+size+'px;height:'+size+'px';
-  b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);down&&down(b)});if(up){b.addEventListener('pointerup',()=>up(b));b.addEventListener('pointercancel',()=>up(b))}document.body.appendChild(b);return b};
- btn('⤒',20,92,78,()=>vkey('Space','keydown'),()=>vkey('Space','keyup'));btn('🧪',112,96,58,()=>tapKey('KeyE'));
+  b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);down&&down(b)});if(up){b.addEventListener('pointerup',()=>up(b));b.addEventListener('pointercancel',()=>up(b));b.addEventListener('lostpointercapture',()=>up(b))}document.body.appendChild(b);return b};
+ const jumpButton=btn('⤒',20,92,78,pressJump,releaseJump);jumpButton.setAttribute('aria-label','Jump');btn('🧪',112,96,58,()=>tapKey('KeyE'));
  const tools=document.createElement('div');tools.id='tools';document.body.appendChild(tools);
  TOOLS.forEach(([k,i,l])=>{const b=document.createElement('button');b.className='tb';b.dataset.tool=k;b.innerHTML=i+'<small>'+l+'</small>';b.addEventListener('pointerdown',e=>{e.preventDefault();setTool(k)});tools.appendChild(b)});setTool(TOUCH.tool,true);
  const menu=document.createElement('div');menu.id='tmenu';[['🎒','Bag','KeyB'],['🔨','Craft','KeyC'],['📖','Journal','KeyL'],['🐾','Friend','KeyT'],['⏭','Potion','KeyV'],['🫗','Pour','KeyG'],['🎯','Throw','KeyR'],['🍬','Feed','KeyH'],['✨','Infuse','KeyX'],['💨','Dash','KeyQ'],['🌙','Rest','KeyN'],['🍒','Offer','KeyF'],['🗺','Map','KeyM'],['📜','Quests','KeyJ'],['⚔️','Fight on/off','KeyK']].forEach(([i,l,k])=>{const b=document.createElement('button');b.innerHTML='<b>'+i+'</b>'+l;b.addEventListener('pointerdown',e=>{e.preventDefault();tapKey(k)});menu.appendChild(b)});document.body.appendChild(menu);
