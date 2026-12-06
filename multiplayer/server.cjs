@@ -33,10 +33,10 @@ const server=http.createServer(async(req,res)=>{
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
    return res.end(fs.readFileSync(path.join(__dirname,'lobby.html')));
   }
-  if(req.method==='GET'&&p==='/test-world'){
+  if(req.method==='GET'&&(p==='/test-world'||p==='/test-world-3d')){
    session(req);
-   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'"});
-   return res.end(fs.readFileSync(path.join(__dirname,'test-world.html')));
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'"});
+   return res.end(fs.readFileSync(path.join(__dirname,p==='/test-world-3d'?'test-world-3d.html':'test-world.html')));
   }
   if(!p.startsWith('/api/'))return json(res,404,{error:'Not found'});
   limit(req,'api',120,60000);
