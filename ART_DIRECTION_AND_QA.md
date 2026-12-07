@@ -33,3 +33,10 @@ Wonderquest is a colorful, girl-friendly fantasy sandbox first and foremost, wel
 
 ### Additional visual regression checks
 Test petals, pollen, butterfly wings, cauldron interior/rim and liquid, particles and visual colors on mobile/desktop. Ensure butterflies remain decorative and hide inside solid blocks, decorations do not obscure building or selection, nighttime remains legible, and low quality remains smooth. The present changes have passed source-level JavaScript syntax checks and exact comparison of protected mesh and shader code and recipe catalog against the original baseline. Browser screenshots, shader compilation, framerate and interactive gameplay are not yet verified. Do not promote these changes to main before testing.
+
+## Rendering performance pass
+- Respect frame budget before preparing mesh jobs; avoid generating extra chunks while workers are saturated. Avoid duplicate crystal list refresh when applying worker results.
+- Skip empty particle systems, compact expired particles in order, upload only used particle and vegetation buffer ranges. Preserve stable world-space plant positions across graphics settings.
+- Reduce five-petal mesh from 400 to 180 triangles; maintain silhouettes, colors and flower density. Reduce ambient water mesh update cadence on mobile and low quality, throttle ecosystem activation scans and empty butterfly searches. Gameplay simulation and recipe rules remain intact.
+- Skip automatic screenshot requests during slow frames or active terrain streaming. Suspend frame work in hidden tabs.
+- Verification: ten isolated particle/streaming assertions pass; script syntax, original terrain mask, rounded geometry, mesh worker and recipe catalog checked unchanged. Actual FPS, WebGL and mobile playtesting remain unverified. Compare frame timing while walking through flower fields, crossing chunk boundaries, casting spells and moving through water before release.
