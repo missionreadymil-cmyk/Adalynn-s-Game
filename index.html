@@ -695,11 +695,11 @@ function streamTick(budget,sync){const cx=Math.floor(P.x/16),cz=Math.floor(P.z/1
    if(dd>RVF+3&&!c.g&&!c.pend){if(c.mod)packed.set(k,{r:pack(c.d),top:c.top,wat:c.wat});chunks.delete(k);if(k===lastK){lastK=-1;lastC=null}}}
   if(built.length>LIM){built.sort((a,b)=>b[0]-a[0]);for(let i=0;i<built.length-LIM;i++)if(built[i][0]>RVF+1)freeChunkMeshes(built[i][1])}
   for(let dx=-RVF-1;dx<=RVF+1;dx++)for(let dz=-RVF-1;dz<=RVF+1;dz++){const qx=cx+dx,qz=cz+dz;if(qx*16+16<=-WB||qx*16>=WB||qz*16+16<=-WB||qz*16>=WB)continue;SQ.push([qx,qz,Math.hypot(dx,dz)])}SQ.sort((a,b)=>a[2]-b[2])}
- const t0=performance.now();let n=applyDone(budget,t0);
- for(const q of SQ){const c=chunkAt(q[0],q[1]),lod=lodFor(c);if(c.g&&!c.dirty&&c.lod===lod)continue;if(c.pend)continue;if(sync&&lod<0)continue;
-  if(MW.ok&&!sync){if(MW.inflight>=MW.cap)break;sendJob(c,lod);continue}
+ const t0=performance.now();const applied=applyDone(budget,t0);let n=0;
+ for(const q of SQ){if(!sync&&performance.now()-t0>=budget)break;if(MW.ok&&!sync&&MW.inflight>=MW.cap)break;const c=chunkAt(q[0],q[1]),lod=lodFor(c);if(c.g&&!c.dirty&&c.lod===lod)continue;if(c.pend)continue;if(sync&&lod<0)continue;
+  if(MW.ok&&!sync){sendJob(c,lod);continue}
   buildChunk(c,lod);if(!ATTRACT)c.g.visible=Math.max(Math.abs(c.cx-pcx),Math.abs(c.cz-pcz))<=RVF;n++;if(performance.now()-t0>budget)break}
- STREAM.pending=MW.ok?MW.inflight>0||MW.done.length>0:n>0;if(n)refreshCrys();return n}
+ STREAM.pending=MW.ok?MW.inflight>0||MW.done.length>0:n>0;if(n)refreshCrys();return n+applied}
 // doors: real 2-cube objects, solid when closed, click to open
 function makeDoor(x,y,z,ax){setB(x,y,z,12);setB(x,y+1,z,12);const g=new THREE.Group(),z0=ax==='z';
  const panel=new THREE.Mesh(z0?rbox(.92,1.9,.16,.07):rbox(.16,1.9,.92,.07),mat(0xa9703f));panel.position.set(z0?.46:0,.95,z0?0:.46);panel.castShadow=true;g.add(panel);
@@ -1359,18 +1359,18 @@ const PVS='attribute float size;attribute vec4 pc;varying vec4 vC;uniform float 
 const PFS='uniform sampler2D map;varying vec4 vC;void main(){vec4 t=texture2D(map,gl_PointCoord);float a=t.a*vC.a;if(a<0.004)discard;gl_FragColor=vec4(vC.rgb*t.rgb,a);}';
 const pscale=()=>innerHeight*renderer.getPixelRatio()/1.4;
 function psys(kind,add){const key=kind+(add?'+':'');if(PSYS[key])return PSYS[key];const N=1800,g=new THREE.BufferGeometry(),pos=new Float32Array(N*3),col=new Float32Array(N*4),siz=new Float32Array(N);
- g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('pc',new THREE.BufferAttribute(col,4));g.setAttribute('size',new THREE.BufferAttribute(siz,1));g.setDrawRange(0,0);
+ g.setAttribute('position',new THREE.BufferAttribute(pos,3).setUsage(THREE.DynamicDrawUsage));g.setAttribute('pc',new THREE.BufferAttribute(col,4).setUsage(THREE.DynamicDrawUsage));g.setAttribute('size',new THREE.BufferAttribute(siz,1).setUsage(THREE.DynamicDrawUsage));g.setDrawRange(0,0);
  const m=new THREE.ShaderMaterial({uniforms:{map:{value:ptex(kind)},scale:{value:pscale()}},vertexShader:PVS,fragmentShader:PFS,transparent:true,depthWrite:false,blending:add?THREE.AdditiveBlending:THREE.NormalBlending});
  const p=new THREE.Points(g,m);p.frustumCulled=false;p.renderOrder=add?6:5;scene.add(p);return PSYS[key]={p,g,m,pos,col,siz,N,L:[]}}
 addEventListener('resize',()=>{for(const k in PSYS)PSYS[k].m.uniforms.scale.value=pscale()});
 // emit one particle. o: x y z, vx vy vz, life, s0 s1 (world size), c (color), a0 a1, grav, drag, tw (twinkle), orb {cx cz r w}
 function emit(kind,add,o){const S=psys(kind,add);if(S.L.length>=S.N)S.L.shift();VFXC.set(o.c===undefined?0xffffff:o.c);
  S.L.push({x:o.x,y:o.y,z:o.z,vx:o.vx||0,vy:o.vy||0,vz:o.vz||0,t:0,life:o.life||1,s0:o.s0||.3,s1:o.s1===undefined?(o.s0||.3):o.s1,r:VFXC.r,g:VFXC.g,b:VFXC.b,a0:o.a0===undefined?1:o.a0,a1:o.a1||0,grav:o.grav||0,drag:o.drag||0,tw:o.tw||0,orb:o.orb||null,ph:R()*6})}
-function tickParticles(dt){for(const k in PSYS){const S=PSYS[k],L=S.L;let n=0;for(let i=L.length-1;i>=0;i--){const p=L[i];p.t+=dt;if(p.t>=p.life){L.splice(i,1);continue}}
+function tickParticles(dt){for(const k in PSYS){const S=PSYS[k],L=S.L;if(!L.length){if(S.g.drawRange.count)S.g.setDrawRange(0,0);S.p.visible=false;continue}let n=0,w=0;for(let i=0;i<L.length;i++){const p=L[i];p.t+=dt;if(p.t<p.life)L[w++]=p}L.length=w;
  for(const p of L){const u=p.t/p.life;if(p.orb){p.orb.a+=p.orb.w*dt;p.x=p.orb.cx+Math.cos(p.orb.a)*p.orb.r;p.z=p.orb.cz+Math.sin(p.orb.a)*p.orb.r;p.y+=p.vy*dt}
   else{p.vy-=p.grav*dt;const d=Math.exp(-p.drag*dt);p.vx*=d;p.vy*=d;p.vz*=d;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt}
   let a=p.a0+(p.a1-p.a0)*u;a*=Math.min(1,p.t*8);if(p.tw)a*=.55+.45*Math.sin(p.t*p.tw+p.ph);const i3=n*3,i4=n*4;S.pos[i3]=p.x;S.pos[i3+1]=p.y;S.pos[i3+2]=p.z;S.col[i4]=p.r;S.col[i4+1]=p.g;S.col[i4+2]=p.b;S.col[i4+3]=Math.max(0,a);S.siz[n]=p.s0+(p.s1-p.s0)*u;n++}
- S.g.setDrawRange(0,n);S.g.attributes.position.needsUpdate=true;S.g.attributes.pc.needsUpdate=true;S.g.attributes.size.needsUpdate=true}}
+ S.g.setDrawRange(0,n);S.p.visible=n>0;if(n){for(const [key,count] of [['position',n*3],['pc',n*4],['size',n]]){const a=S.g.attributes[key];a.updateRange.offset=0;a.updateRange.count=count;a.needsUpdate=true}}}}
 // every old symbol effect now becomes a real particle; symbolic ones (hearts, +, !, ♪, markers) stay as icons
 const PMAP={'✦':'spark','✧':'spark','✸':'spark','•':'firefly','·':'dust','○':'bubble','☁':'smoke','~':'wind','❄':'flake','│':'streak','≈':'aurora','●':'droplet'};
 function pop(ch,col,pos,life,sz){const k=PMAP[ch];if(!k)return popSprite(ch,col,pos,life,sz);let c;try{c=new THREE.Color(col).getHex()}catch(e){c=0xffffff}sz=sz||.4;life=life||1.2;const o={x:pos.x,y:pos.y,z:pos.z,c,life};
@@ -1484,8 +1484,8 @@ function makeReservoir(hx,hy,hz){const cy=clamp(hy-8,WY0+4,hy-3),cx=hx,cz=hz;
 const rip=[],WSP=new THREE.MeshPhysicalMaterial({color:0xaee8ff,transparent:true,opacity:.85,roughness:.05,clearcoat:1}),WS={p:{in:false,t:0},c:{in:false,t:0}};
 function addRip(x,z,a){if(rip.length>14)rip.shift();rip.push({x,z,t:0,a})}
 function splash(x,y,z,n){for(let i=0;i<n;i++){const m=new THREE.Mesh(dropG,WSP);m.position.set(x,y+.1,z);m.scale.setScalar(.5+R()*.7);scene.add(m);fx.push({k:'splash',m,t:0,vx:(R()-.5)*2.5,vy:2+R()*3,vz:(R()-.5)*2.5,y0:y})}}
-function waterAnim(tt){if(res&&res.pool.visible){const pp=res.pool.geometry.attributes.position;for(let i=0;i<pp.count;i++)pp.setY(i,Math.sin(tt*1.4+pp.getX(i)*1.1+pp.getZ(i)*.8)*.03);pp.needsUpdate=true}
- if(!water.visible)return;for(let i=0;i<wp.count;i++){const lx=wp.getX(i),lz=wp.getZ(i),wx=lx+PX,wz=lz+PZ;let y=Math.sin(tt*1.6+lx*1.3+lz*.9)*.02;for(const r of rip){const d=Math.hypot(wx-r.x,wz-r.z);if(d<2.2*r.t+1.2)y+=Math.sin((d-2.2*r.t)*5)*r.a*Math.exp(-r.t*1.3)/(1+d*.8)}wp.setY(i,y)}wp.needsUpdate=true;water.geometry.computeVertexNormals()}
+let waterAnimLast=-Infinity;function waterAnim(tt){const interval=qLevel===0&&!MOBILE?1/45:1/25;if(tt-waterAnimLast<interval)return;waterAnimLast=tt;if(res&&res.pool.visible){const pp=res.pool.geometry.attributes.position;for(let i=0;i<pp.count;i++)pp.setY(i,Math.sin(tt*1.4+pp.getX(i)*1.1+pp.getZ(i)*.8)*.03);pp.needsUpdate=true}
+ if(!water.visible)return;for(let i=0;i<wp.count;i++){const lx=wp.getX(i),lz=wp.getZ(i),wx=lx+PX,wz=lz+PZ;let y=Math.sin(tt*1.6+lx*1.3+lz*.9)*.02;for(const r of rip){const dx=wx-r.x,dz=wz-r.z,rr=2.2*r.t+1.2,d2=dx*dx+dz*dz;if(d2>=rr*rr)continue;const d=Math.sqrt(d2);y+=Math.sin((d-2.2*r.t)*5)*r.a*Math.exp(-r.t*1.3)/(1+d*.8)}wp.setY(i,y)}wp.needsUpdate=true;water.geometry.computeVertexNormals()}
 function tickRipples(dt){for(let i=rip.length-1;i>=0;i--){rip[i].t+=dt;if(rip[i].t>3.2)rip.splice(i,1)}if(!water.visible)return;
  for(const [key,e,vy,sp] of [['p',P,P.vy,Math.hypot(P.vx,P.vz)],['c',C,0,C.moving?2.5:0]]){const st=WS[key],inW=pondN(e.x,e.z)<.95&&e.y<wl+.25;
   if(inW){st.t-=dt;if(!st.in){addRip(e.x,e.z,.12+Math.min(.25,Math.abs(vy)*.03));splash(e.x,wl,e.z,Math.min(12,6+Math.abs(vy)));st.t=.2}else if(vy>4&&st.t<=.1){addRip(e.x,e.z,.2);splash(e.x,wl,e.z,8);st.t=.3}else if(sp>.6&&st.t<=0){addRip(e.x,e.z,.06);st.t=.22}else if(sp<=.6&&st.t<=-1.2){addRip(e.x,e.z,.025);st.t=.4}}
@@ -2292,7 +2292,7 @@ function ecoActivate(G){G.on=true;ecoCatchUp(G);for(const sp in G.pops)if(G.pops
 function ecoDeactivate(G){G.on=false;for(const sp in G.pops)G.pops[sp]=G.live.filter(o=>o.S===WZS[sp]).length;
  for(const o of[...G.live])ecoRelease(o);G.t=ECO.clock;ECO.saved[G.k]={p:Object.assign({},G.pops),t:G.t};ECO.dirty=true}
 const ecoCap=()=>MOBILE?18:32;
-function ecoTick(dt){ECO.clock+=dt;const R0=Math.floor(P.x/ECO.REG),Z0=Math.floor(P.z/ECO.REG),want=[];
+let ecoScanT=0;function ecoTick(dt){ECO.clock+=dt;ecoScanT-=dt;if(ecoScanT<=0){ecoScanT=.5;const R0=Math.floor(P.x/ECO.REG),Z0=Math.floor(P.z/ECO.REG),want=[];
  // patches within ~100 m come alive (nearest first, up to the animal budget); those past ~150 m go back to counting
  for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){const rx=R0+a,rz=Z0+b,cx=(rx+.5)*ECO.REG,cz=(rz+.5)*ECO.REG,d=Math.max(0,Math.hypot(Math.max(Math.abs(P.x-cx)-32,0),Math.max(Math.abs(P.z-cz)-32,0)));if(d<70)want.push([d,rx,rz])}
  want.sort((p,q)=>p[0]-q[0]);let live=WZA.filter(o=>o.eco).length;
@@ -2301,7 +2301,7 @@ function ecoTick(dt){ECO.clock+=dt;const R0=Math.floor(P.x/ECO.REG),Z0=Math.floo
   while(live+n>ecoCap()&&live>0){let far=null,fd=d+25;for(const H of ECO.reg.values())if(H.on&&gd(H)>fd){fd=gd(H);far=H}if(!far)break;live-=far.live.length;ecoDeactivate(far)} // closer land gets the animals first
   if(live+n>ecoCap()&&live>0)break;ecoActivate(G);live+=G.live.length}
  for(const G of ECO.reg.values()){if(!G.on)continue;const cx=G.x0+32,cz=G.z0+32;if(Math.max(Math.abs(P.x-cx),Math.abs(P.z-cz))>130)ecoDeactivate(G)}
- if(ECO.reg.size>600)for(const [k,G] of ECO.reg)if(!G.on){ECO.reg.delete(k);if(ECO.reg.size<400)break}
+ if(ECO.reg.size>600)for(const [k,G] of ECO.reg)if(!G.on){ECO.reg.delete(k);if(ECO.reg.size<400)break}}
  // births: a herd with room to grow sometimes has a baby, who follows a parent and grows up
  if((ECO.birthT-=dt)<=0){ECO.birthT=40;for(const G of ECO.reg.values()){if(!G.on||G.b===null)continue;for(const [sp,k] of ECO_B[G.b]||[]){const S=WZS[sp];if(S.hunts)continue;const ad=G.live.filter(o=>o.S===S&&o.age>=300&&o.st!=='sleep');const K=Math.max(1,Math.round(k*G.lf));
    if(ad.length>=2&&G.live.filter(o=>o.S===S).length<K+1&&R()<.3){const mom=ad[Math.floor(R()*ad.length)],b=ecoSpawn(G,sp,1,true)[0];if(b){b.x=mom.x+.6;b.z=mom.z+.4;b.y=mom.y;b.mom=mom;ECO.born++;if(Math.hypot(b.x-P.x,b.z-P.z)<30)pop('♥','#ff8fb1',new THREE.Vector3(b.x,b.y+1,b.z),1,.6)}}}}}
@@ -2466,7 +2466,7 @@ const SHOT={want:null,t:12};
 function shotReq(cap,key){if(!SHOT.want)SHOT.want={cap,key}}
 function shotGrab(){const W=SHOT.want;if(!W)return;SHOT.want=null;try{const src=renderer.domElement;if(!src.width)return;const c=document.createElement('canvas');c.width=480;c.height=Math.round(480*src.height/src.width)||270;c.getContext('2d').drawImage(src,0,0,c.width,c.height);
  const url=c.toDataURL('image/jpeg',.72);if(!url||url.length<3000)return;let L=[];try{L=JSON.parse(localStorage.getItem('hm_shots')||'[]')}catch(e){}L=L.filter(s=>s.k!==W.key);L.push({k:W.key,c:W.cap,u:url,t:Date.now()});while(L.length>12)L.shift();localStorage.setItem('hm_shots',JSON.stringify(L))}catch(e){}}
-function shotTick(dt){if((SHOT.t-=dt)>0||SHOT.want)return;SHOT.t=15;try{shotPick()}catch(e){}}
+function shotTick(dt){if((SHOT.t-=dt)>0||SHOT.want)return;SHOT.t=15;if(qEma>22||STREAM.pending)return;try{shotPick()}catch(e){}}
 function shotPick(){if(night>.45||ARENA.on||MG)return;let L=[];try{L=JSON.parse(localStorage.getItem('hm_shots')||'[]')}catch(e){}const fresh=k=>{const s=L.find(q=>q.k===k);return !s||Date.now()-s.t>30*60e3};
  const v=new THREE.Vector3(),seen=(x,y,z)=>{v.set(x,y,z).project(camera);return v.z<1&&Math.abs(v.x)<.55&&Math.abs(v.y)<.55},C_=[];
  for(const o of WZA)C_.push([o.x,o.y+.5,o.z,'A '+o.S.n.toLowerCase()+(o.age<300?' and its baby':'')+' in the '+(o.S.zone[0]==='shore'?'Ocean shore':BIOMES[o.S.zone[0]]),'c:'+o.S.n]);
@@ -3172,13 +3172,13 @@ function bladeGeometry(){const a=[];for(let i=0;i<5;i++){const an=i*2.399,dx=Mat
 const detailMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.94,side:THREE.DoubleSide});
 detailMat.onBeforeCompile=sh=>{sh.uniforms.uDetailTime=detailTime;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uDetailTime;').replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.x += sin(uDetailTime*1.8+instanceMatrix[3].x*.73+instanceMatrix[3].z*.54)*position.y*.22;')};
 const detailGrass=new THREE.InstancedMesh(bladeGeometry(),detailMat,DETAIL_CAP);
-const detailStem=new THREE.InstancedMesh(new THREE.CylinderGeometry(.012,.018,.24,5),new THREE.MeshStandardMaterial({color:0x589b42,roughness:.85}),DETAIL_CAP);
+const detailStem=new THREE.InstancedMesh(new THREE.CylinderGeometry(.012,.018,.24,4),new THREE.MeshStandardMaterial({color:0x589b42,roughness:.85}),DETAIL_CAP);
 // Five sculpted petals in a single reusable instanced geometry.
-function petalGeometry(){const p=[],norm=[];for(let i=0;i<5;i++){const a=i*TAU/5,g=new THREE.SphereGeometry(.075,8,6);g.scale(.78,.37,1.05);g.translate(0,0,.08);g.rotateY(a);const h=g.toNonIndexed();p.push(...h.attributes.position.array);norm.push(...h.attributes.normal.array);h.dispose();g.dispose()}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));return g}
+function petalGeometry(){const p=[],norm=[];for(let i=0;i<5;i++){const a=i*TAU/5,g=new THREE.SphereGeometry(.075,6,4);g.scale(.78,.37,1.05);g.translate(0,0,.08);g.rotateY(a);const h=g.toNonIndexed();p.push(...h.attributes.position.array);norm.push(...h.attributes.normal.array);h.dispose();g.dispose()}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));return g}
 const detailFlower=new THREE.InstancedMesh(petalGeometry(),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.76}),DETAIL_CAP);
-const detailPollen=new THREE.InstancedMesh(new THREE.SphereGeometry(.047,8,6),new THREE.MeshStandardMaterial({color:0xffdc73,roughness:.8}),DETAIL_CAP);
+const detailPollen=new THREE.InstancedMesh(new THREE.SphereGeometry(.047,6,4),new THREE.MeshStandardMaterial({color:0xffdc73,roughness:.8}),DETAIL_CAP);
 const detailFlowerSites=new Map(),detailCandidates=new Map();
-for(const m of [detailGrass,detailStem,detailFlower,detailPollen]){m.count=0;m.frustumCulled=false;m.receiveShadow=true;scene.add(m)}
+for(const m of [detailGrass,detailStem,detailFlower,detailPollen]){m.count=0;m.frustumCulled=false;m.receiveShadow=true;m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(m)}
 let detailRefresh=0,detailX=NaN,detailZ=NaN;
 // Stable coordinate-keyed decoration cache. Adaptive quality never deletes nearby plants.
 function surfaceDetails(dt){
@@ -3224,20 +3224,20 @@ function surfaceDetails(dt){
   }
  }
  detailGrass.count=n;detailStem.count=detailFlower.count=detailPollen.count=f;
- for(const m of [detailGrass,detailStem,detailFlower,detailPollen]){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}
+ for(const m of [detailGrass,detailStem,detailFlower,detailPollen]){if(!m.count)continue;m.instanceMatrix.updateRange.offset=0;m.instanceMatrix.updateRange.count=m.count*16;m.instanceMatrix.needsUpdate=true;if(m.instanceColor){m.instanceColor.updateRange.offset=0;m.instanceColor.updateRange.count=m.count*3;m.instanceColor.needsUpdate=true}}
 }
 // Small decorative butterflies, with actual articulated wings, no collision or gameplay RNG.
 const gardenBflies=[],bfWing=rbox(.16,.022,.21,.01,2),bfBody=rbox(.04,.055,.16,.018,2),bfInk=new THREE.MeshStandardMaterial({color:0x493d61,roughness:.8});
 for(let i=0;i<12;i++){const g=new THREE.Group(),body=new THREE.Mesh(bfBody,bfInk);g.add(body);const wings=[];const c=[0xf6a3cf,0xffce77,0xa98dec,0x6dd9d0,0x86b7f4,0xffa78c][i%6],m=new THREE.MeshStandardMaterial({color:c,roughness:.8,side:THREE.DoubleSide});
  for(const d of [-1,1]){const pivot=new THREE.Group(),w=new THREE.Mesh(bfWing,m),spot=new THREE.Mesh(rbox(.065,.025,.08,.012,1),new THREE.MeshStandardMaterial({color:0xfff0d8,roughness:.8}));w.position.x=d*.085;spot.position.set(d*.1,.013,-.035);pivot.add(w,spot);g.add(pivot);wings.push(pivot)}g.visible=false;scene.add(g);gardenBflies.push({g,wings,phase:i*2.399})}
 function gardenFlight(){
- const t=detailTime.value,used=new Set(gardenBflies.map(B=>B.site).filter(k=>detailFlowerSites.has(k)));
+ const t=detailTime.value;if(ATTRACT||!WORLDPLAY||night>=.55){for(const B of gardenBflies)B.g.visible=false;return}const used=new Set(gardenBflies.map(B=>B.site).filter(k=>detailFlowerSites.has(k)));
  for(let i=0;i<gardenBflies.length;i++){
   const B=gardenBflies[i];
   if(ATTRACT||!WORLDPLAY||night>=.55){B.g.visible=false;continue}
   let site=detailFlowerSites.get(B.site);
   // Retain the same flower anchor until well outside the nearby area.
-  if(!site||Math.hypot(site[0]-P.x,site[2]-P.z)>27){
+  if(!site||Math.hypot(site[0]-P.x,site[2]-P.z)>27){if(t<(B.nextSearch||0)&&!site){B.g.visible=false;continue}B.nextSearch=t+.5;
    if(B.site)used.delete(B.site);B.site=null;site=null;let best=18;
    for(const [k,v] of detailFlowerSites){if(used.has(k)||Math.abs(v[1]-P.y)>6)continue;const d=Math.hypot(v[0]-P.x,v[2]-P.z);if(d<best){best=d;B.site=k;site=v}}
    if(B.site)used.add(B.site);
@@ -3356,7 +3356,7 @@ function perfTick(ms){qEma=qEma*.94+Math.min(ms,100)*.06;qT+=ms/1000;qCalm+=ms/1
  if(qPref!=='auto'||qT<3||ATTRACT)return;qT=0;if(qEma>18.5&&qLevel<3){if(qCalm<20&&qLevel>0)qFail[qLevel-1]++;applyQuality(qLevel+1,true);qCalm=0}else if(qEma<17.4&&qLevel>qStart&&qCalm>15&&qFail[qLevel-1]<2){applyQuality(qLevel-1,true);qCalm=0}}
 // four real lights are shared by every light source in the world (each extra light costs every pixel, every frame)
 const LPOOL=[0,1,2].map(()=>{const l=new THREE.PointLight(0xffffff,0,10);scene.add(l);return l});
-function lightPool(){const L=AL.concat(CL,typeof XL!=='undefined'?XL:[]).filter(l=>l.intensity>0).sort((a,b)=>a.position.distanceTo(P)-b.position.distanceTo(P)-(b.intensity-a.intensity)*.5);
+function lightPool(){const L=AL.concat(CL,typeof XL!=='undefined'?XL:[]).filter(l=>l.intensity>0).map(l=>({l,score:Math.hypot(l.position.x-P.x,l.position.y-P.y,l.position.z-P.z)-l.intensity*.5})).sort((a,b)=>a.score-b.score).map(v=>v.l);
  LPOOL.forEach((p,i)=>{const v=L[i];if(v){p.intensity=v.intensity;p.distance=v.distance;p.color.copy(v.color);p.position.copy(v.position)}else p.intensity=0})}
 // ---------- CLEAN HUD: settings and controls panels ----------
 const fpsEl=document.getElementById('fps'),uiBtn='pointer-events:auto;border:0;border-radius:10px;padding:4px 9px;margin:4px 4px 0 0;background:rgba(255,255,255,.22);color:#fff;font:600 12px system-ui;cursor:pointer';
@@ -3462,7 +3462,7 @@ farBuildNow();streamTick(1e9,true);document.getElementById('load').style.display
 if(SKIPMENU){applyHero();if(HERO.newGame){startSpot();delete HERO.newGame;saveHero()}modeStart()}else{document.getElementById('load').style.display='grid';startAttract();await prebuildAttract();document.getElementById('load').style.display='none';mainMenu().then(h=>{applyHero(h);if(HERO.newGame){startSpot();delete HERO.newGame;saveHero()}endAttract();modeStart();msg('Willowby village lies east of the meadow: follow the stone path!')})}
 let last=performance.now(),hudT=0,hudT2=0;
 function frame(now){
- const fms=now-last,dt=Math.min(.05,fms/1000);last=now;perfTick(fms);
+ const fms=now-last,dt=Math.min(.05,Math.max(0,fms)/1000);last=now;if(document.hidden){requestAnimationFrame(frame);return}perfTick(fms);
  if(ATTRACT){attractTick(dt);sun.target.position.set(P.x,P.y,P.z);skyG.position.set(P.x,0,P.z);depthFx(dt);weatherTick(dt);artTick(dt);waterAnim(performance.now()/1000);lightPool();renderer.render(scene,camera);shotGrab();requestAnimationFrame(frame);return}
  streamTick((MOBILE?4:6)+(STREAM.pending&&qEma<13?(MOBILE?2:5):0));sun.target.position.set(P.x,P.y,P.z);skyG.position.set(P.x,0,P.z);
  const sp=step(dt);updateFx(dt);tickWorld(dt);tickSquish(dt);updateWild(dt);wildTick(dt);ecoTick(dt);lakeTick(dt);modeTick(dt);deepTick(dt);settleTick(dt);questTick(dt);waysTick(dt);angerTick(dt);mobRoam(dt);vultureTick(dt);waterTick(dt);tickDebris(dt);tickMobs(dt);updateNPCs(dt);famPets(dt);huggleTick(dt);mgTick(dt);homeTick();mapReveal();if((hudT2=(typeof hudT2==='number'?hudT2:0)+dt)>1){hudT2=0;slotCheck()}updateEnding(dt);tickLoot(dt);iT=Math.max(0,iT-dt);depthFx(dt);weatherTick(dt);if(!dragging&&moveIn>=0&&sp>1.2)yaw=aL(yaw,P.face,1-Math.exp(-1.1*dt));for(const d of new Set(doors.values()))d.g.rotation.y=lerp(d.g.rotation.y,d.open?(d.ax==='z'?-Math.PI/2:Math.PI/2):0,1-Math.exp(-12*dt));
