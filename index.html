@@ -1273,9 +1273,9 @@ var MODK=new Set(),initDone=false,saveT=30,saveWarned=false;
 const u8b64=u8=>{let s='';for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));return btoa(s)},b64u8=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
 let NOSAVE=false;
 // Cache encoded edited chunks by source identity and mutation revision; save format stays unchanged.
-const encodedChunks=new Map();
-function encodeSaveChunk(k,c,p){const source=c||p;if(!source)return null;const rev=c?c.ed||0:0,prior=encodedChunks.get(k);if(prior&&prior.source===source&&prior.rev===rev)return prior.data;
- const r=c?pack(c.d):p.r,t=source.top,data=[u8b64(new Uint8Array(r.buffer,r.byteOffset,r.byteLength)),u8b64(new Uint8Array(t.buffer,t.byteOffset,t.byteLength))];encodedChunks.set(k,{source,rev,data});return data}
+const encodedChunks=new WeakMap();
+function encodeSaveChunk(k,c,p){const source=c||p;if(!source)return null;const rev=c?c.ed||0:0,prior=encodedChunks.get(source);if(prior&&prior.rev===rev)return prior.data;
+ const r=c?pack(c.d):p.r,t=source.top,data=[u8b64(new Uint8Array(r.buffer,r.byteOffset,r.byteLength)),u8b64(new Uint8Array(t.buffer,t.byteOffset,t.byteLength))];encodedChunks.set(source,{rev,data});return data}
 function saveWorld(quiet){if(NOSAVE||!WORLDPLAY)return;const ch={};for(const k of MODK){const c=chunks.get(k),data=encodeSaveChunk(k,c,c?null:packed.get(k));if(data)ch[k]=data}
  const PP=typeof ATTRACT!=='undefined'&&ATTRACT&&ATR.P0?ATR.P0:P;const st={v:1,gv:GENV,kf:3,ch,inv,liq,ess,pot,P:{x:PP.x,y:PP.y,z:PP.z},t:Date.now()};try{localStorage.setItem('hm_world_'+SEED,JSON.stringify(st));if(!quiet)msg('World saved');return true}catch(e){if(!saveWarned||!quiet){saveWarned=true;msg('Could not save the world: browser storage is full')}return false}}
 function loadWorld(){let st=null;try{st=JSON.parse(localStorage.getItem('hm_world_'+SEED)||'null')}catch(e){}if(!st)return false;
