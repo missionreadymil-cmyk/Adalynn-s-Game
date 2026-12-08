@@ -763,7 +763,7 @@ try{const old=JSON.parse(localStorage.getItem('hm_wondercraft_v1_'+SEED)||'null'
   if(m&&!JR.disc[m.id])JR.disc[m.id]={t:Date.now(),seq:o.seq,heat:'simmer',station:o.station||'Cauldron',migrated:1};else JR.retired.push(o.result+' ('+o.seq.map(q=>ING[q]||q).join(' + ')+')')}saveJ()}}catch(e){}
 function foundWild(key){const s=key.slice(2),r=REC.find(q=>q.out===s);if(r&&!JR.disc[r.id]&&!JR.hint[r.id]){JR.hint[r.id]=1;saveJ();showPop(potInfo(key),null)}renderLog()}
 // ----- potions as inventory items: 'P:slug' -----
-function potInfo(key){const p=POT[key.slice(2)];return p&&Object.assign({key},p)}
+function potInfo(key){const slug=key.slice(2),p=POT[slug];return p&&Object.assign({key,slug},p)}
 const potKeys=()=>Object.keys(pot).filter(k=>pot[k]>0);let potSel=null;
 function selPot(){const L=potKeys();if(!L.length)return null;if(!L.includes(potSel))potSel=L[0];return potSel}
 const methodsOf=I=>I.m.split('').map(c=>METH[c]).join(' · ');
@@ -1433,7 +1433,8 @@ let auraClock=0,auraIndex=0;
 function activeMagicAura(dt){auraClock-=dt;if(auraClock>0)return;auraClock=qLevel<=1?.16:.35;const list=Object.values(FX).filter(f=>f.t>0);if(!list.length||!WORLDPLAY)return;const f=list[auraIndex++%list.length],S=magicStyle({slug:f.kind}),a=performance.now()*.003;
  emit(S.p,S.p==='spark'||S.p==='soft'||S.p==='streak',{x:P.x+Math.cos(a)*.48,y:P.y+.2+Math.random()*1.1,z:P.z+Math.sin(a)*.48,c:f.c||S.c,life:.6,s0:.14,s1:.02,vy:.45,a0:.65,tw:9})}
 
-function ringFX(x,y,z,c,r,life){const m=new THREE.Mesh(new THREE.RingGeometry(.7,1,40),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.8,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));m.rotation.x=-Math.PI/2;m.position.set(x,y+.05,z);scene.add(m);RINGS.push({m,t:0,life:life||.7,r:r||2})}
+const magicRingGeo=new THREE.RingGeometry(.7,1,40);
+function ringFX(x,y,z,c,r,life){const m=new THREE.Mesh(magicRingGeo,new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.8,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));m.rotation.x=-Math.PI/2;m.position.set(x,y+.05,z);scene.add(m);RINGS.push({m,t:0,life:life||.7,r:r||2})}
 function drinkFX_s(){sfx('gulp')}
 function drinkFX(I){drinkFX_s();drinkT=.8;magicAccent(I,P.x,P.y,P.z,'drink');const n=I.tier>=4?40:26;for(let i=0;i<n;i++)emit(i%3?'spark':'soft',1,{x:P.x,y:P.y+.1,z:P.z,c:I.c,life:1+R()*.6,s0:.18+R()*.15,s1:.02,a0:1,vy:1.3+R()*.9,tw:i%3?14:0,orb:{cx:P.x,cz:P.z,r:.55+R()*.35,a:i/n*TAU*2,w:4.5}});
  ringFX(P.x,P.y,P.z,I.c,1.6,.6);if(I.tier>=5)ringFX(P.x,P.y,P.z,0xffcf5a,2.6,.9);for(let i=0;i<6;i++)emit('soft',1,{x:P.x,y:P.y+1.2,z:P.z,c:I.c,life:.5,s0:.5,s1:1.8,a0:.35})}
@@ -1450,13 +1451,13 @@ const blendC=L=>{const c=new THREE.Color(0,0,0);for(const q of L)c.add(new THREE
 function tickCauldrons(dt){for(const m of cauTops){if(!m.userData.own){m.material=m.material.clone();m.userData.own=1;m.userData.base=m.material.color.getHex()}m.getWorldPosition(VFXV);const d=Math.hypot(VFXV.x-P.x,VFXV.z-P.z);if(d>32)continue;
  const open=brewEl.classList.contains('on')&&cPos&&Math.hypot(cPos.x+.5-VFXV.x,cPos.z+.5-VFXV.z)<1.6,L=open?(cLarge?fuse.map(k=>potInfo(k).c):mix.map(ingColor)):[];const want=L.length?blendC(L):m.userData.base;
  m.material.color.lerp(VFXC.set(want),1-Math.exp(-4*dt));m.material.emissive.copy(m.material.color).multiplyScalar(.6);const w=(m.userData.w||.62)*(m.parent?m.parent.scale.x:1)*.42,c=m.material.color.getHex();
- if(R()<dt*(open?14:3.5))emit('bubble',0,{x:VFXV.x+(R()-.5)*w*2,y:VFXV.y+.02,z:VFXV.z+(R()-.5)*w*2,c,life:.5+R()*.4,s0:.06+R()*.08,s1:.14,a0:.9,a1:.5,vy:.35});
+ if(R()<dt*(open?14:3.5)){const a=R()*TAU,rad=Math.sqrt(R())*w;emit('bubble',0,{x:VFXV.x+Math.cos(a)*rad,y:VFXV.y+.02,z:VFXV.z+Math.sin(a)*rad,c,life:.5+R()*.4,s0:.06+R()*.08,s1:.14,a0:.9,a1:.5,vy:.35})}
  if(R()<dt*(open?3:1))emit('smoke',0,{x:VFXV.x+(R()-.5)*w,y:VFXV.y+.1,z:VFXV.z+(R()-.5)*w,c:0xffffff,life:2.2,s0:.3,s1:1.2,a0:.22,vy:.5,drag:.3});
  if(open&&R()<dt*6)emit('spark',1,{x:VFXV.x+(R()-.5)*w*2,y:VFXV.y+.05,z:VFXV.z+(R()-.5)*w*2,c,life:.7,s0:.12,s1:0,vy:.8,tw:18})}}
 // the potion you have selected is held in your left hand
 function updateHeld(){const k=selPot();if(k===heldKey)return;heldKey=k;if(heldG){heldG.parent&&heldG.parent.remove(heldG);heldG=null}if(!k||!J.WristL)return;heldG=bottleMesh(potInfo(k));heldG.scale.setScalar(.75);heldG.position.set(0,-.1,-.05);J.WristL.add(heldG)}
 function tickVFX(dt){activeMagicAura(dt);tickParticles(dt);tickCauldrons(dt);updateHeld();
- for(let i=RINGS.length-1;i>=0;i--){const q=RINGS[i];q.t+=dt;const u=q.t/q.life;q.m.scale.setScalar(.2+q.r*u);q.m.material.opacity=.8*(1-u);if(u>=1){scene.remove(q.m);q.m.geometry.dispose();q.m.material.dispose();RINGS.splice(i,1)}}
+ for(let i=RINGS.length-1;i>=0;i--){const q=RINGS[i];q.t+=dt;const u=q.t/q.life;q.m.scale.setScalar(.2+q.r*u);q.m.material.opacity=.8*(1-u);if(u>=1){scene.remove(q.m);q.m.material.dispose();RINGS.splice(i,1)}}
  for(let i=STREAMS.length-1;i>=0;i--){const s=STREAMS[i];s.t+=dt;if(s.t>.4){STREAMS.splice(i,1);continue}for(let k=0;k<3;k++){const u=R(),x=s.from[0]+(s.to[0]-s.from[0])*u,z=s.from[2]+(s.to[2]-s.from[2])*u,y=s.from[1]+(s.to[1]-s.from[1])*u+Math.sin(u*Math.PI)*.6;emit('drop',0,{x,y,z,c:s.c,life:.25,s0:.14,s1:.08,a0:.95,a1:.6})}}
  for(const f of flasks){const p=f.m.position;if(R()<dt*30)emit('spark',1,{x:p.x,y:p.y,z:p.z,c:f.I.c,life:.5,s0:.14,s1:0,tw:16});if(Math.random()<dt*18*magicBudget())emit('soft',1,{x:p.x,y:p.y,z:p.z,c:magicStyle(f.I).c,life:.4,s0:.28,s1:.02,a0:.45})}
  for(const q of zones){if(q.beam){q.beam.children.forEach((m,j)=>m.material.opacity=[.55,.22,.08][j]*(.75+.25*Math.sin(performance.now()/180+j)));if(q.t<1)q.beam.scale.x=q.beam.scale.z=Math.max(.01,q.t)}
@@ -3317,6 +3318,17 @@ canvas.addEventListener('wheel',e=>{e.preventDefault();dist=dist<1&&e.deltaY>0?2
 // ---------- player physics ----------
 const P={x:0,y:groundAt(0,4,10),z:4,vx:0,vz:0,vy:0,grounded:true,face:0,leapT:0};
 const mt=(v,t,d)=>v<t?Math.min(v+d,t):Math.max(v-d,t);
+// Collision uses the existing solid voxel query, never the rounded render geometry.
+// Foot support and head clearance are checked independently, avoiding groundAt's upward snap.
+const HERO_RADIUS=.25,HERO_HEIGHT=1.52,HERO_EPS=.001;
+function heroColumns(x,z){const out=[];for(let iz=Math.floor(z-HERO_RADIUS+HERO_EPS);iz<=Math.floor(z+HERO_RADIUS-HERO_EPS);iz++)for(let ix=Math.floor(x-HERO_RADIUS+HERO_EPS);ix<=Math.floor(x+HERO_RADIUS-HERO_EPS);ix++)out.push([ix,iz]);return out}
+function heroClear(x,y,z,solid=solidAt){for(const [ix,iz] of heroColumns(x,z))for(let iy=Math.floor(y+HERO_EPS);iy<=Math.floor(y+HERO_HEIGHT-HERO_EPS);iy++)if(solid(ix,iy,iz))return false;return true}
+function heroVertical(x,y,z,target,solid=solidAt){
+ const cols=heroColumns(x,z);
+ if(target>y){const start=Math.floor(y+HERO_HEIGHT-HERO_EPS),end=Math.floor(target+HERO_HEIGHT-HERO_EPS);for(let iy=start;iy<=end;iy++){if(iy<y+HERO_HEIGHT-HERO_EPS)continue;for(const [ix,iz] of cols)if(solid(ix,iy,iz))return {y:Math.max(y,iy-HERO_HEIGHT),ceiling:true,land:false}}}
+ else{const start=Math.floor(y-HERO_EPS),end=Math.floor(target-HERO_EPS);for(let iy=start;iy>=end;iy--)for(const [ix,iz] of cols)if(solid(ix,iy,iz))return {y:iy+1,ceiling:false,land:true,under:[ix,iy,iz]}}
+ return {y:target,ceiling:false,land:false}
+}
 function step(dt){
  jumpBuf=Math.max(0,jumpBuf-dt);
  let ix=(down('KeyD','ArrowRight')?1:0)-(down('KeyA','ArrowLeft')?1:0),iy=(down('KeyW','ArrowUp')?1:0)-(down('KeyS','ArrowDown')?1:0);
@@ -3326,8 +3338,8 @@ function step(dt){
  P.vx=mt(P.vx,dx*top,acc);P.vz=mt(P.vz,dz*top,acc);
  if(P.grounded){P.air2=true;if(jumpBuf>0){P.vy=jumpVel();P.grounded=false;jumpBuf=0;sfx('jump')}}else{if(jumpBuf>0&&FX.jump&&FX.jump.kind==='double'&&P.air2){P.air2=false;jumpBuf=0;P.vy=jumpVel()*.95;burst(P.x,P.y,P.z,0xffd0f0,6)}P.vy-=19.6*dt*gravMul()*buoyMul();if(FX.grav&&FX.grav.kind==='hover'&&keys.Space&&P.vy<2.4&&P.y-groundAt(P.x,P.z,P.y)<(FX.grav.x||6))P.vy=Math.min(2.4,P.vy+32*dt);if(FX.grav&&FX.grav.kind==='feather'&&P.vy<-4)P.vy=-4;if(FX.glide&&keys.Space&&P.vy<-1.4)P.vy=-1.4}
  const nx=P.x+P.vx*dt,nz=P.z+P.vz*dt;
- const ok=(x,z)=>[[.25,.25],[.25,-.25],[-.25,.25],[-.25,-.25]].every(([a,b])=>groundAt(x+a,z+b,P.y)-P.y<=1.2*Math.hypot(x-P.x,z-P.z)+.05);
- const wall=Math.hypot(dx,dz)>.1&&!ok(nx,nz);if(ok(nx,nz)){P.x=nx;P.z=nz}else if(ok(nx,P.z)){P.x=nx;P.vz=0}else if(ok(P.x,nz)){P.z=nz;P.vx=0}else{P.vx=P.vz=0}
+ const ok=(x,z)=>heroClear(x,P.y,z);
+ const clear=ok(nx,nz),wall=Math.hypot(dx,dz)>.1&&!clear;if(clear){P.x=nx;P.z=nz}else if(ok(nx,P.z)){P.x=nx;P.vz=0}else if(ok(P.x,nz)){P.z=nz;P.vx=0}else{P.vx=P.vz=0}
  if(wall&&(FX.climb||adhesiveAhead(dx,dz))&&P.vy<3.6){P.vy=3.6;P.grounded=false}
  {let ws=waterSurf(P.x,P.z);if(P.y<WL-20){const dl=deepLevelAt(P.x,P.z,P.y);ws=dl&&dl[0]==='w'?dl[1]:null}P.swim=ws!==null&&P.y<ws-.45;if(P.leapT>0)P.leapT-=dt;
   // climbing out: near the surface, jump (or swim into the bank) and you hop out onto the shore
@@ -3336,8 +3348,8 @@ function step(dt){
    if(jumpBuf>0||(wall&&(keys.Space||il>.5))){P.vy=wall===2?8.6:Math.max(jumpVel(),7.6);if(wall){P.vx=ux*3;P.vz=uz*3}P.leapT=.5;jumpBuf=0;sfx('splash');splashFX(P.x,ws,P.z,{c:0x8fe8f8})}}
   if(P.swim&&P.leapT<=0){P.vy+=(keys.Space?44:27)*dt;P.vy=clamp(P.vy,-2.5,keys.Space?3.2:1.4);P.vx*=1-1.8*dt;P.vz*=1-1.8*dt;if(!P.wasSwim){sfx('splash');splashFX(P.x,ws,P.z,{c:0x8fe8f8});addRip&&addRip(P.x,P.z,.05)}}P.wasSwim=P.swim}
  {const v=Math.hypot(P.vx,P.vz);if((P.grounded||P.swim)&&v>1){P.stepT=(P.stepT||0)-dt*v/3.4;if(P.stepT<=0){P.stepT=P.swim?.6:.36;const u=getB(Math.floor(P.x),Math.floor(P.y-.5),Math.floor(P.z));sfx('step',P.swim?'water':u===4||u===31?'sand':u===21||u===14?'snow':[3,9,20,8,10,13,19,24,25].includes(u)?'stone':'grass')}}}
- P.y+=P.vy*dt;const g=groundAt(P.x,P.z,P.y);
- if(P.vy<=0&&P.y<=g+(P.grounded?.35:0)){const imp=-P.vy,air=!P.grounded;if(air&&imp>5)sfx('land');P.y=g;P.vy=0;P.grounded=true;const under=getB(Math.floor(P.x),Math.floor(g-.5),Math.floor(P.z));
+ const vertical=heroVertical(P.x,P.y,P.z,P.y+P.vy*dt);P.y=vertical.y;if(vertical.ceiling){P.vy=0;P.grounded=false}
+ if(vertical.land&&P.vy<=0){const imp=-P.vy,air=!P.grounded;if(air&&imp>5)sfx('land');P.vy=0;P.grounded=true;const under=getB(...vertical.under);
   if(air&&FX.land&&imp>5){for(let i=0;i<6;i++)pop('☁','#ffffff',new THREE.Vector3(P.x+(R()-.5),P.y+.2,P.z+(R()-.5)),.8,.4)}const cpu=CPROP[under];if(air&&cpu&&cpu.bounce&&imp>1.2){P.vy=Math.min(17,8+3*cpu.bounce);P.grounded=false;tone([392,660],.22,'triangle')}else if(air&&cpu&&cpu.soft&&imp>2){for(let i=0;i<5;i++)pop('☁','#ffffff',new THREE.Vector3(P.x+(R()-.5),P.y+.2,P.z+(R()-.5)),.7,.35)}else if(air&&cpu&&(cpu.elastic||cpu.flex)&&imp>3.5){P.vy=imp*.4;P.grounded=false}else if(air&&under===28&&imp>1.5){P.vy=Math.min(16,imp*.9+8);P.grounded=false;tone([392,784],.25,'triangle')}else if(air&&under===26&&imp>2.5){P.vy=Math.min(13,imp*.8+4);P.grounded=false;tone([330,495],.2,'triangle');pop('♥','#ffb0d8',new THREE.Vector3(P.x,P.y+.5,P.z),.7,.35)}else if(air&&FX.jump&&FX.jump.kind==='spring'&&imp>4.5){P.vy=Math.min(11,imp*.72);P.grounded=false}else if(FX.jump&&FX.jump.kind==='pogo'){P.vy=7.6;P.grounded=false}}else P.grounded=false;
  P.x=clamp(P.x,-WB+.3,WB-.3);P.z=clamp(P.z,-WB+.3,WB-.3);
  if(P.y<WY0-5){P.x=0;P.z=4;P.y=groundAt(0,4,10);P.vx=P.vz=P.vy=0}
