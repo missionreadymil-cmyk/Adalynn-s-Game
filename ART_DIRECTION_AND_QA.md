@@ -46,3 +46,10 @@ Test petals, pollen, butterfly wings, cauldron interior/rim and liquid, particle
 - Correct potion slug lookup to allow poured/thrown potion effect families, reuse ring geometry without disposing it per effect, constrain cauldron bubbles to liquid surface, add hit sparks and defeat rings without changing combat damage or loot.
 - Reduce FPS DOM update frequency and defer automatic screenshots during slow frames; ignore background-tab pause outliers for graphics adaptation.
 - 12 isolated collision checks passed, including jump arc, ceiling, landing on raised blocks, edge support, negative coordinates and wall collision. Source syntax passed. Terrain geometry, neighbor mask, mesh worker, potion catalog, world save writer and vegetation placement unchanged. Full interactive regression and measured device FPS still pending. Test swimming, double jumps, narrow doorways, caves, all player sizes and combat before release.
+
+## Single-player polish pass 2
+- Water uses world-coordinate animated color ripples and glints; physics, surface heights, and meshes remain unchanged. Shader injection checks pass; visual WebGL compilation and shoreline appearance require live testing.
+- Companion gait follows actual movement with smoothed speed; catch-up relocation updates ground height and render transform together. Existing companion attacks, species, and behavior retained. Test stairs, caves and companion navigation interactively.
+- Cache encoded modified chunks by object identity and edit revision using weak references; unchanged save format, no strong reference retaining evicted chunk objects. Restore small cauldron and crafting table props in addition to previous types. Five isolated save cache checks passed. Full save/reload and migration testing remains pending.
+- Release detached cauldron liquid materials and discarded held/thrown bottle geometries; shared bottle materials retained.
+- Source syntax checked; terrain geometry, mask, mesh worker, potion catalog, water physics and vegetation placement preserved. No measured FPS or live browser validation yet.
