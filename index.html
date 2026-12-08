@@ -560,7 +560,13 @@ function freeInst(m){const g=m.geometry;for(const k in m.userData.geo.attributes
 
 // ---------- lakes and rivers: natural low ground fills with water up to the water level (new worlds) ----------
 const WTEX=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle='#ffffff';g.fillRect(0,0,64,64);for(let i=0;i<46;i++){g.fillStyle='rgba(200,240,255,'+(.25+Math.random()*.5)+')';const x=Math.random()*64,y=Math.random()*64;g.fillRect(x,y,2+Math.random()*7,1.2)}const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t})();
-const WMAT=new THREE.MeshStandardMaterial({color:0x2fc4dc,map:WTEX,transparent:true,opacity:.78,roughness:.08,metalness:.1,depthWrite:false});
+const WMAT=new THREE.MeshStandardMaterial({color:0x2fc4dc,map:WTEX,transparent:true,opacity:.78,roughness:.12,metalness:.1,depthWrite:false});
+const waterVisualTime={value:0};
+WMAT.onBeforeCompile=sh=>{
+ sh.uniforms.uWqWaterTime=waterVisualTime;
+ sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWqWaterPos;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWqWaterPos=(modelMatrix*vec4(position,1.0)).xyz;');
+ sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uWqWaterTime;\nvarying vec3 vWqWaterPos;').replace('#include <color_fragment>','#include <color_fragment>\nfloat wa=sin(vWqWaterPos.x*2.1+vWqWaterPos.z*1.4+uWqWaterTime*0.85);\nfloat wb=sin(vWqWaterPos.z*3.0-vWqWaterPos.x*0.9-uWqWaterTime*0.65);\nfloat glint=smoothstep(1.55,1.98,wa+wb);\ndiffuseColor.rgb=mix(diffuseColor.rgb*(0.94+0.06*wa),vec3(0.60,0.87,0.91),glint*0.22);');
+};
 function chunkWat(c){if(c.wat)return c.wat;const w=c.wat=new Uint8Array(CA);if(GENV<2)return w;for(let ci=0;ci<CA;ci++){const x=c.cx*16+(ci&15),z=c.cz*16+(ci>>4);if(LB(x,z))continue;const t=worldTop(x,z);if(t<WL&&LASTB!==3)w[ci]=1}return w}
 // ---------- WATER: per-column water levels (lakes at WL, spring pools, water that flowed into dug holes), with edges, spills and drains ----------
 let XW=new Map(),xwT=0,xwDirty=false,FLOWT=0;const FLOWQ=[],SPILL=new Map(),D4W=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -1036,7 +1042,7 @@ function usePotion(how){const key=selPot();if(!key)return msg('No potions yet: b
  if(how==='throw'){pot[key]--;ui();const f=new THREE.Vector3(-Math.sin(yaw)*Math.cos(elev*.3),.55,-Math.cos(yaw)*Math.cos(elev*.3)).normalize().multiplyScalar(11),m2=bottleMesh(I);
   m2.position.set(P.x,P.y+1.6,P.z);scene.add(m2);flasks.push({m:m2,v:f,I,t:0});swingT=.35;tone([600],.12);sfx('throw');msg('You throw the '+I.n+'!')}}
 const flasks=[];function tickFlasks(dt){for(let i=flasks.length-1;i>=0;i--){const f=flasks[i],p=f.m.position;f.t+=dt;f.v.y-=18*dt;p.addScaledVector(f.v,dt);f.m.rotation.x+=dt*8;const x=Math.floor(p.x),y=Math.floor(p.y),z=Math.floor(p.z);
- if(solidAt(x,y,z)||f.t>4){scene.remove(f.m);flasks.splice(i,1);const top=topAt(x,z,y+2),h={x,y:top,z};splashFX(p.x,top+1,p.z,f.I);tone([300,200],.25,'triangle');if(!applyWorld(f.I,h))msg('The '+f.I.n+' splashes harmlessly');else{rebuild();msg('Splash! '+f.I.n+': '+f.I.d+'.')}}}}
+ if(solidAt(x,y,z)||f.t>4){scene.remove(f.m);disposeBottle(f.m);flasks.splice(i,1);const top=topAt(x,z,y+2),h={x,y:top,z};splashFX(p.x,top+1,p.z,f.I);tone([300,200],.25,'triangle');if(!applyWorld(f.I,h))msg('The '+f.I.n+' splashes harmlessly');else{rebuild();msg('Splash! '+f.I.n+': '+f.I.d+'.')}}}}
 var mkSel=0,mx_=innerWidth/2,my_=innerHeight/2;
 addEventListener('pointermove',e=>{mx_=e.clientX;my_=e.clientY});
 addEventListener('keydown',e=>{const map={KeyE:'drink',KeyG:'pour',KeyR:'throw',KeyH:'feed',KeyX:'infuse'};if(map[e.code])usePotion(map[e.code]);else if(e.code==='KeyV'){const L=potKeys();if(!L.length)return msg('No potions to choose from yet');potSel=L[(L.indexOf(selPot())+1)%L.length];ui();const I=potInfo(potSel);msg('Ready: '+I.n+' ('+TIERS[I.tier]+') · '+methodsOf(I))}});
@@ -1266,15 +1272,19 @@ function adhesiveAhead(dx,dz){const l=Math.hypot(dx,dz)||1,x=Math.floor(P.x+dx/l
 var MODK=new Set(),initDone=false,saveT=30,saveWarned=false;
 const u8b64=u8=>{let s='';for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));return btoa(s)},b64u8=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
 let NOSAVE=false;
-function saveWorld(quiet){if(NOSAVE||!WORLDPLAY)return;const ch={};for(const k of MODK){const c=chunks.get(k),p=c?{r:pack(c.d),top:c.top}:packed.get(k);if(!p)continue;ch[k]=[u8b64(new Uint8Array(p.r.buffer,p.r.byteOffset,p.r.byteLength)),u8b64(new Uint8Array(p.top.buffer,p.top.byteOffset,p.top.byteLength))]}
+// Cache encoded edited chunks by source identity and mutation revision; save format stays unchanged.
+const encodedChunks=new WeakMap();
+function encodeSaveChunk(k,c,p){const source=c||p;if(!source)return null;const rev=c?c.ed||0:0,prior=encodedChunks.get(source);if(prior&&prior.rev===rev)return prior.data;
+ const r=c?pack(c.d):p.r,t=source.top,data=[u8b64(new Uint8Array(r.buffer,r.byteOffset,r.byteLength)),u8b64(new Uint8Array(t.buffer,t.byteOffset,t.byteLength))];encodedChunks.set(source,{rev,data});return data}
+function saveWorld(quiet){if(NOSAVE||!WORLDPLAY)return;const ch={};for(const k of MODK){const c=chunks.get(k),data=encodeSaveChunk(k,c,c?null:packed.get(k));if(data)ch[k]=data}
  const PP=typeof ATTRACT!=='undefined'&&ATTRACT&&ATR.P0?ATR.P0:P;const st={v:1,gv:GENV,kf:3,ch,inv,liq,ess,pot,P:{x:PP.x,y:PP.y,z:PP.z},t:Date.now()};try{localStorage.setItem('hm_world_'+SEED,JSON.stringify(st));if(!quiet)msg('World saved');return true}catch(e){if(!saveWarned||!quiet){saveWarned=true;msg('Could not save the world: browser storage is full')}return false}}
 function loadWorld(){let st=null;try{st=JSON.parse(localStorage.getItem('hm_world_'+SEED)||'null')}catch(e){}if(!st)return false;
  for(const k0 in st.ch){const k=st.kf===3?+k0:st.kf===2?ckey(Math.floor(k0/1024)-400,k0%1024-400):ckey(Math.floor(k0/256)-64,k0%256-64),r=b64u8(st.ch[k0][0]),t=b64u8(st.ch[k0][1]);packed.set(k,{r:new Uint16Array(r.buffer),top:new Int16Array(t.buffer)});chunks.delete(k);MODK.add(k)}lastK=-1;lastC=null;
  for(const k of Object.keys(inv))delete inv[k];Object.assign(inv,st.inv||{});for(const k of Object.keys(liq))delete liq[k];Object.assign(liq,st.liq||{});Object.assign(ess,st.ess||{});for(const k of Object.keys(pot))delete pot[k];Object.assign(pot,st.pot||{});
  for(const [key,g] of [...props]){const [x,y,z]=key.split(',').map(Number),t=getB(x,y,z);if(!t||t===0){scene.remove(g);props.delete(key)}}   // things you removed stay removed
- for(const k of MODK){const c=chunkAt(ckx(k),ckz(k)),x0=c.cx*16,z0=c.cz*16;for(let i=0;i<c.d.length;i++){const t=c.d[i];if(t!==12&&t!==17&&t!==29&&t!==30&&t!==18)continue;
+ for(const k of MODK){const c=chunkAt(ckx(k),ckz(k)),x0=c.cx*16,z0=c.cz*16;for(let i=0;i<c.d.length;i++){const t=c.d[i];if(![12,15,16,17,18,29,30].includes(t))continue;
    const x=x0+(i&15),z=z0+((i>>4)&15),y=WY0+Math.floor(i/CA),key=dk(x,y,z);
-   if(t===12){if(!doors.has(key)&&getB(x,y-1,z)!==12)makeDoor(x,y,z,'z')}else if(!props.has(key)){if(t===18)cherryAt(x,y,z);else furniture(x,y,z,t===17?'travel':t===29?'large':'grand')}}}
+   if(t===12){if(!doors.has(key)&&getB(x,y-1,z)!==12)makeDoor(x,y,z,'z')}else if(!props.has(key)){if(t===18)cherryAt(x,y,z);else furniture(x,y,z,({15:'cauldron',16:'table',17:'travel',29:'large',30:'grand'})[t])}}}
  if(st.P){P.x=st.P.x;P.y=st.P.y;P.z=st.P.z}return true}
 addEventListener('pagehide',()=>saveWorld(true));addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveWorld(true)});
 
@@ -1448,14 +1458,15 @@ function fizzleFX(cp){sfx('miss');const x=cp.x+.5,y=cp.y+.9,z=cp.z+.5;for(let i=
 function beamMesh(h,c){const g=new THREE.Group(),mk=(r,o)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,70,16,1,true),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:false}));m.position.y=35;g.add(m);return m};mk(.18,.55);mk(.45,.22);mk(.9,.08);g.position.set(h.x+.5,h.y+1,h.z+.5);scene.add(g);return g}
 // cauldrons: each shows its own brew colour, bubbles and steams; the open one blends what you have added
 const blendC=L=>{const c=new THREE.Color(0,0,0);for(const q of L)c.add(new THREE.Color(q));return c.multiplyScalar(1/L.length).getHex()};
-function tickCauldrons(dt){for(const m of cauTops){if(!m.userData.own){m.material=m.material.clone();m.userData.own=1;m.userData.base=m.material.color.getHex()}m.getWorldPosition(VFXV);const d=Math.hypot(VFXV.x-P.x,VFXV.z-P.z);if(d>32)continue;
+function tickCauldrons(dt){for(let i=cauTops.length-1;i>=0;i--){const m=cauTops[i];if(!m.parent||m.parent.parent!==scene){if(m.userData.own)m.material.dispose();cauTops.splice(i,1);continue}if(!m.userData.own){m.material=m.material.clone();m.userData.own=1;m.userData.base=m.material.color.getHex()}m.getWorldPosition(VFXV);const d=Math.hypot(VFXV.x-P.x,VFXV.z-P.z);if(d>32)continue;
  const open=brewEl.classList.contains('on')&&cPos&&Math.hypot(cPos.x+.5-VFXV.x,cPos.z+.5-VFXV.z)<1.6,L=open?(cLarge?fuse.map(k=>potInfo(k).c):mix.map(ingColor)):[];const want=L.length?blendC(L):m.userData.base;
  m.material.color.lerp(VFXC.set(want),1-Math.exp(-4*dt));m.material.emissive.copy(m.material.color).multiplyScalar(.6);const w=(m.userData.w||.62)*(m.parent?m.parent.scale.x:1)*.42,c=m.material.color.getHex();
  if(R()<dt*(open?14:3.5)){const a=R()*TAU,rad=Math.sqrt(R())*w;emit('bubble',0,{x:VFXV.x+Math.cos(a)*rad,y:VFXV.y+.02,z:VFXV.z+Math.sin(a)*rad,c,life:.5+R()*.4,s0:.06+R()*.08,s1:.14,a0:.9,a1:.5,vy:.35})}
  if(R()<dt*(open?3:1))emit('smoke',0,{x:VFXV.x+(R()-.5)*w,y:VFXV.y+.1,z:VFXV.z+(R()-.5)*w,c:0xffffff,life:2.2,s0:.3,s1:1.2,a0:.22,vy:.5,drag:.3});
  if(open&&R()<dt*6)emit('spark',1,{x:VFXV.x+(R()-.5)*w*2,y:VFXV.y+.05,z:VFXV.z+(R()-.5)*w*2,c,life:.7,s0:.12,s1:0,vy:.8,tw:18})}}
 // the potion you have selected is held in your left hand
-function updateHeld(){const k=selPot();if(k===heldKey)return;heldKey=k;if(heldG){heldG.parent&&heldG.parent.remove(heldG);heldG=null}if(!k||!J.WristL)return;heldG=bottleMesh(potInfo(k));heldG.scale.setScalar(.75);heldG.position.set(0,-.1,-.05);J.WristL.add(heldG)}
+function disposeBottle(g){g.traverse(m=>{if(m.geometry)m.geometry.dispose()})}
+function updateHeld(){const k=selPot();if(k===heldKey)return;heldKey=k;if(heldG){heldG.parent&&heldG.parent.remove(heldG);disposeBottle(heldG);heldG=null}if(!k||!J.WristL)return;heldG=bottleMesh(potInfo(k));heldG.scale.setScalar(.75);heldG.position.set(0,-.1,-.05);J.WristL.add(heldG)}
 function tickVFX(dt){activeMagicAura(dt);tickParticles(dt);tickCauldrons(dt);updateHeld();
  for(let i=RINGS.length-1;i>=0;i--){const q=RINGS[i];q.t+=dt;const u=q.t/q.life;q.m.scale.setScalar(.2+q.r*u);q.m.material.opacity=.8*(1-u);if(u>=1){scene.remove(q.m);q.m.material.dispose();RINGS.splice(i,1)}}
  for(let i=STREAMS.length-1;i>=0;i--){const s=STREAMS[i];s.t+=dt;if(s.t>.4){STREAMS.splice(i,1);continue}for(let k=0;k<3;k++){const u=R(),x=s.from[0]+(s.to[0]-s.from[0])*u,z=s.from[2]+(s.to[2]-s.from[2])*u,y=s.from[1]+(s.to[1]-s.from[1])*u+Math.sin(u*Math.PI)*.6;emit('drop',0,{x,y,z,c:s.c,life:.25,s0:.14,s1:.08,a0:.95,a1:.6})}}
@@ -1485,7 +1496,7 @@ function makeReservoir(hx,hy,hz){const cy=clamp(hy-8,WY0+4,hy-3),cx=hx,cz=hz;
 const rip=[],WSP=new THREE.MeshPhysicalMaterial({color:0xaee8ff,transparent:true,opacity:.85,roughness:.05,clearcoat:1}),WS={p:{in:false,t:0},c:{in:false,t:0}};
 function addRip(x,z,a){if(rip.length>14)rip.shift();rip.push({x,z,t:0,a})}
 function splash(x,y,z,n){for(let i=0;i<n;i++){const m=new THREE.Mesh(dropG,WSP);m.position.set(x,y+.1,z);m.scale.setScalar(.5+R()*.7);scene.add(m);fx.push({k:'splash',m,t:0,vx:(R()-.5)*2.5,vy:2+R()*3,vz:(R()-.5)*2.5,y0:y})}}
-let waterAnimLast=-Infinity;function waterAnim(tt){const interval=qLevel===0&&!MOBILE?1/45:1/25;if(tt-waterAnimLast<interval)return;waterAnimLast=tt;if(res&&res.pool.visible){const pp=res.pool.geometry.attributes.position;for(let i=0;i<pp.count;i++)pp.setY(i,Math.sin(tt*1.4+pp.getX(i)*1.1+pp.getZ(i)*.8)*.03);pp.needsUpdate=true}
+let waterAnimLast=-Infinity;function waterAnim(tt){waterVisualTime.value=tt;const interval=qLevel===0&&!MOBILE?1/45:1/25;if(tt-waterAnimLast<interval)return;waterAnimLast=tt;if(res&&res.pool.visible){const pp=res.pool.geometry.attributes.position;for(let i=0;i<pp.count;i++)pp.setY(i,Math.sin(tt*1.4+pp.getX(i)*1.1+pp.getZ(i)*.8)*.03);pp.needsUpdate=true}
  if(!water.visible)return;for(let i=0;i<wp.count;i++){const lx=wp.getX(i),lz=wp.getZ(i),wx=lx+PX,wz=lz+PZ;let y=Math.sin(tt*1.6+lx*1.3+lz*.9)*.02;for(const r of rip){const dx=wx-r.x,dz=wz-r.z,rr=2.2*r.t+1.2,d2=dx*dx+dz*dz;if(d2>=rr*rr)continue;const d=Math.sqrt(d2);y+=Math.sin((d-2.2*r.t)*5)*r.a*Math.exp(-r.t*1.3)/(1+d*.8)}wp.setY(i,y)}wp.needsUpdate=true;water.geometry.computeVertexNormals()}
 function tickRipples(dt){for(let i=rip.length-1;i>=0;i--){rip[i].t+=dt;if(rip[i].t>3.2)rip.splice(i,1)}if(!water.visible)return;
  for(const [key,e,vy,sp] of [['p',P,P.vy,Math.hypot(P.vx,P.vz)],['c',C,0,C.moving?2.5:0]]){const st=WS[key],inW=pondN(e.x,e.z)<.95&&e.y<wl+.25;
@@ -1625,13 +1636,13 @@ const PETC={},pets=[];let ai=0;function heroPets(){for(const p of pets)p.g.visib
 addEventListener('keydown',e=>{if(e.code==='KeyT'){if(pets.length<2)return msg('Only one companion so far. Tame rare creatures to grow your party!');pets[ai].g.visible=false;ai=(ai+1)%pets.length;pets[ai].g.visible=true;msg('Companion: '+pets[ai].S.n)}});
 const C={x:-1.5,z:5.5,y:0,face:0,ph:0,moving:false,cool:0,atk:0,lunge:0};
 function updateCat(dt,P){const A=pets[ai],S=A.S,J=A.J;let tx=P.x,tz=P.z;if(C.explore){C.explore.t-=dt;if(C.explore.t<=0)C.explore=null;else{tx=C.explore.x;tz=C.explore.z}}C.cool-=dt;if(S.n==='Raccoon'){if(snack&&getB(snack.x,snack.y,snack.z)!==18)snack=null;if(!snack&&C.cool<=0){let bd=1e9;for(const c of cherryCells)if(getB(c.x,c.y,c.z)===18){const q=Math.hypot(c.x+.5-C.x,c.z+.5-C.z);if(q<bd&&q<7){bd=q;snack=c}}}if(snack){tx=snack.x+.5;tz=snack.z+.5;if(Math.hypot(tx-C.x,tz-C.z)<1.4){eatCherry(snack);snack=null;C.cool=25}}}else snack=null;let prey=null;if(!snack){let bd=8;for(const M of mobs){if(M.dead||!M.g.visible)continue;const q=Math.hypot(M.x-C.x,M.z-C.z);if(q<bd&&Math.hypot(M.x-P.x,M.z-P.z)<12&&Math.abs(M.y-C.y)<3){bd=q;prey=M}}C.atk-=dt;if(prey){tx=prey.x;tz=prey.z;if(bd<1.7&&C.atk<=0){C.atk=1.1;C.lunge=.25;damageMob(prey,C.x,C.z);pop('✦','#ffd45c',new THREE.Vector3(prey.x,prey.y+1.2,prey.z),.5,.4)}}}const dx=tx-C.x,dz=tz-C.z,d=Math.hypot(dx,dz)||1e-6;let sp=0;
- if(d>14&&!C.explore){C.x=P.x-2;C.z=P.z-2}
+ if(d>14&&!C.explore){C.x=P.x-2;C.z=P.z-2;C.y=groundAt(C.x,C.z,P.y+2);C.moving=false;C.animSpeed=0;A.g.position.set(C.x,C.y,C.z);return}
  if(d>(snack||prey?0.6:2.4)||(C.moving&&d>(snack||prey?0.3:1.6))){C.moving=true;sp=Math.min(S.v*(C.boostT>0?C.boost:1),(d-(snack||prey||C.explore?0.2:1.5))*3.2+(snack||prey||C.explore?1.5:0));C.face=aL(C.face,Math.atan2(-dx,-dz),1-Math.exp(-10*dt));
   const nx=clamp(C.x+dx/d*sp*dt,-WB+.3,WB-.3),nz=clamp(C.z+dz/d*sp*dt,-WB+.3,WB-.3),oc=(x,z)=>groundAt(x,z,C.y+.5)-C.y<=1.05;
   const ox=C.x,oz=C.z;if(oc(nx,nz)){C.x=nx;C.z=nz}else if(oc(nx,C.z))C.x=nx;else if(oc(C.x,nz))C.z=nz;if(Math.hypot(C.x-ox,C.z-oz)<sp*dt*.35)C.stk=(C.stk||0)+dt;else C.stk=0;if(C.stk>.45){C.stk=0;C.face=Math.atan2(-dx,-dz);escape(C,dt,1.2)}}
  else{C.moving=false;C.face=aL(C.face,Math.atan2(-dx,-dz),1-Math.exp(-3*dt))}
- C.ph+=sp*dt*S.cad;const m=Math.min(1,sp/3),t=performance.now()/1000,a=Math.sin(C.ph)*(S.gait==='plod'?.4:.7)*m;
- if(A.anim){A.anim({J,S,st:C.moving?'wander':'idle',sp,ph:C.ph,bk:false},t)}else if(S.gait==='hop'){const h=Math.max(0,Math.sin(C.ph*.6));J.Body.position.y=S.by+h*.22*m;J.FR.rotation.x=J.FL.rotation.x=h*.6*m;J.RR.rotation.x=J.RL.rotation.x=-h*.6*m}
+ const actual=Math.hypot(C.x-A.g.position.x,C.z-A.g.position.z)/Math.max(dt,.001);C.animSpeed=lerp(C.animSpeed||0,Math.min(sp,actual),1-Math.exp(-12*dt));const gaitSpeed=C.animSpeed;C.ph+=gaitSpeed*dt*S.cad;const m=Math.min(1,gaitSpeed/3),t=performance.now()/1000,a=Math.sin(C.ph)*(S.gait==='plod'?.4:.7)*m;
+ if(A.anim){A.anim({J,S,st:gaitSpeed>.08?'wander':'idle',sp:gaitSpeed,ph:C.ph,bk:false},t)}else if(S.gait==='hop'){const h=Math.max(0,Math.sin(C.ph*.6));J.Body.position.y=S.by+h*.22*m;J.FR.rotation.x=J.FL.rotation.x=h*.6*m;J.RR.rotation.x=J.RL.rotation.x=-h*.6*m}
  else{J.FR.rotation.x=J.RL.rotation.x=a;J.FL.rotation.x=J.RR.rotation.x=-a;J.Body.position.y=S.by+Math.abs(Math.sin(C.ph))*.03*m}
  C.blk=(C.blk||0)-dt;setEyes(J,!(C.blk<0&&C.blk>-.12));if(C.blk<-.12)C.blk=2.5+R()*3;C.lunge=Math.max(0,C.lunge-dt);if(!A.anim){J.Head.rotation.x=Math.sin(t*1.3)*.04-C.lunge*2;for(let i=0;i<S.tn;i++){J['Tail'+i].rotation.y=Math.sin(t*2.2-i*.8)*(.2+.08*i);J['Tail'+i].rotation.x=i?.2:-.45}}
  C.y=lerp(C.y,groundAt(C.x,C.z,C.y+.5),1-Math.exp(-12*dt));A.g.position.set(C.x,C.y,C.z);A.g.rotation.y=C.face}
